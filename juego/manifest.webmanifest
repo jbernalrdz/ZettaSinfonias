@@ -1,0 +1,1 @@
+{ "name": "Sinfonía de Hadas", "short_name": "Sinfonía", "lang": "es", "start_url": "./", "display": "fullscreen", "background_color": "#160f3a", "theme_color": "#160f3a", "icons": [{ "src": "icono.png", "sizes": "512x512", "type": "image/png" }] }

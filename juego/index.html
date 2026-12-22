@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><title>Sinfonía de Hadas</title>
+<html lang="es"><head><meta charset="utf-8"><title>Zetta's Symphonies</title>
 <meta name="claude:search" content="Juego de ritmo en español con Zetta, el hada idol de SoulFighter. Las flores bajan por cuatro carriles y se tocan al compás de la música, con el dedo o con el teclado. Tiene un ensayo guiado, tres niveles (parque, azotea y concierto), combos, notas largas y un ranking por nivel firmado con iniciales. También: rhythm game, juego musical, tipo Guitar Hero o idol.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <!-- Vista previa al compartir el enlace. Si cambias portada.jpg, sube el número de ?v= -->
@@ -17,7 +17,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="description" content="Toca al ritmo y que Zetta no deje de bailar.">
 <meta name="theme-color" content="#160f3a"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icono.png"><link rel="icon" href="icono.png">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icono.png?v=2"><link rel="icon" href="icono.png?v=2">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,800&family=Barlow:wght@500;600&display=swap">
 <style>
 /* Un solo mundo de noche para tema claro y oscuro */
@@ -44,16 +44,17 @@ button.go{background:var(--teal);color:#0b2440}button:disabled{opacity:.45;curso
 @keyframes float{50%{transform:translate(-50%,-10px)}}
 #title .menu{position:absolute;z-index:1;left:50%;bottom:calc(18px + var(--b));transform:translateX(-50%);width:min(100% - 32px,430px);display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center}
 #title .menu>*{grid-column:1/-1}#title .menu>.s{grid-column:auto;padding:8px 4px}
-#title h1{font-size:clamp(50px,15.5vw,72px);line-height:.88;text-shadow:0 3px 0 #0a5f86,0 0 26px #160f3a,0 0 26px #160f3a;margin-bottom:2px}
+#title h1{line-height:0}#title h1 img{width:min(74vw,34vh,340px);height:auto;filter:drop-shadow(0 0 18px #160f3a)}
 #title .go{font-size:29px;min-height:64px}#title .logo{width:150px;height:auto;position:absolute;z-index:1;left:12px;top:calc(12px + var(--t))}
 #full{position:absolute;z-index:2;right:12px;top:calc(12px + var(--t))}
-@media(min-width:800px) and (orientation:landscape){#title{background-size:cover;background-position:50% 100%}#title::after{background:linear-gradient(90deg,#160f3ae6 22%,#160f3a00 62%)}#title .art{left:68%;top:3vh;height:92vh}#title .menu{left:7vw;transform:none;bottom:12vh;text-align:left}#title h1{font-size:clamp(72px,8vw,112px)}#title .logo{width:220px;left:6vw;top:5vh}#title .menu button{text-align:center}}
+@media(min-width:800px) and (orientation:landscape){#title{background-size:cover;background-position:50% 100%}#title::after{background:linear-gradient(90deg,#160f3ae6 22%,#160f3a00 62%)}#title .art{left:68%;top:3vh;height:92vh}#title .menu{left:7vw;transform:none;bottom:7vh}#title h1 img{width:min(100%,50vh)}#title .logo{width:220px;left:6vw;top:5vh}#title .menu button{text-align:center}}
+@media(max-height:480px) and (orientation:landscape){#title .logo{display:none}}
 </style>
 <section class="scr" id="title">
   <img class="art" src="img/cutin.webp" width="657" height="600" alt="Zetta baila entre cintas de agua con su grimorio" draggable="false">
   <img class="logo" src="img/logo.webp" width="960" height="363" alt="SoulFighter" draggable="false">
   <button class="ico" id="full" aria-label="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
-  <div class="menu"><h1>Sinfonía de Hadas</h1><p>Toca al ritmo y que Zetta no deje de bailar.</p>
+  <div class="menu"><h1><img src="img/titulo.webp" width="760" height="726" alt="Zetta's Symphonies" draggable="false"></h1><p>Toca al ritmo y que Zetta no deje de bailar.</p>
     <button class="go" id="bPlay">Jugar</button><button class="s" id="bTut">Ensayo</button><button class="s" id="bRank">Ranking</button><button class="s" id="bOpt">Ajustes</button></div>
 </section>
 

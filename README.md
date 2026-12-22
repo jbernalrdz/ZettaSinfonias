@@ -1,4 +1,4 @@
-# Sinfonía de Hadas
+# Zetta's Symphonies
 
 Juego de ritmo para el navegador con Zetta, de SoulFighter: un ensayo guiado y tres niveles (parque, azotea y concierto).
 

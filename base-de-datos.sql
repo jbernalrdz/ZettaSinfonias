@@ -1,4 +1,4 @@
--- Ranking de Sinfonía de Hadas. Pega todo en Supabase > SQL Editor y pulsa Run.
+-- Ranking de Zetta's Symphonies. Pega todo en Supabase > SQL Editor y pulsa Run.
 -- Usa el mismo proyecto de Buscaminas marino y no toca su tabla.
 -- Se puede ejecutar más de una vez sin borrar puntuaciones.
 

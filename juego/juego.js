@@ -1,36 +1,73 @@
 {
 const $ = i => document.getElementById(i), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const touch = matchMedia('(pointer:coarse)').matches, KEYS = ['D', 'F', 'J', 'K'], COL = ['#2fe0d8', '#b79bff', '#ff7ec0', '#ffd35c'], WORD = ['¡Perfecto!', '¡Genial!', 'Bien', 'Fallo'];
-let mem = { vol: 80, fx: 70, speed: 1, off: 0, seen: false, best: {}, ini: '' };
+let mem = { vol: 80, fx: 70, keys: 1, speed: 1, off: 0, seen: false, best: {}, ini: '' };
 try { mem = { ...mem, ...JSON.parse(localStorage.getItem('sf-ritmo') || '{}') } } catch { }
+mem.keys = +mem.keys; if (![0, 1, 2].includes(mem.keys)) mem.keys = 1;
 const save = () => { try { localStorage.setItem('sf-ritmo', JSON.stringify(mem)) } catch { } };
 const show = (el, on) => el.toggleAttribute('hidden', !on); // el SVG no tiene la propiedad hidden
 const num = n => Math.round(n).toLocaleString('es-MX');
 
 /* ---- Sonido ---- */
-let ac, gM, gF, menu; const SB = {};
+let ac, gM, gF, gD, menu = null, count; const SB = {};
 function wake() {
   try {
     if (!ac) {
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch { }
       ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
-      gM = ac.createGain(); gF = ac.createGain(); gM.connect(ac.destination); gF.connect(ac.destination); vols();
-      ['inicio', 'victoria', 'super', 'mover'].forEach(sound);
+      gM = ac.createGain(); gF = ac.createGain(); gD = ac.createGain(); gD.connect(gM); gM.connect(ac.destination); gF.connect(ac.destination); vols();
+      FILES.forEach(sound);
     }
     if (ac.state !== 'running' && !(P && P.paused)) ac.resume();
   } catch { }
 }
-const vols = () => { if (gM) { gM.gain.value = mem.vol / 100; gF.gain.value = mem.fx / 100 } if (menu) menu.volume = mem.vol / 200 };
+const vols = () => { if (gM) { gM.gain.value = mem.vol / 100; gF.gain.value = mem.fx / 100 } };
 const decode = b => new Promise((y, n) => ac.decodeAudioData(b, y, n));
 const sound = n => SB[n] ??= fetch(`snd/${n}.mp3`).then(r => r.arrayBuffer()).then(decode).catch(() => null);
-async function snd(n, v = 1) { wake(); if (!ac) return; const b = await sound(n); if (!b) return; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; g.gain.value = v; s.connect(g).connect(gF); s.start() }
+// Reproduce un efecto. Si tarda en cargar o el juego está en pausa, se omite: tarde molesta más que ayudar.
+async function snd(n, v = 1, to = gF) {
+  wake(); if (!ac || !mem.fx) return; const t = performance.now(), b = await sound(n); if (!b || P?.paused || performance.now() - t > 700) return;
+  const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; g.gain.value = v; s.connect(g).connect(to); s.start(); return { s, g, d: b.duration };
+}
+// Variantes que se alternan para no repetir siempre el mismo sonido
+const VARS = { p_racha: 2, p_ovacion: 2, p_abucheo: 2, p_derrota: 2, ui_tocar: 2, z_start: 2 }, turn = {};
+const pick2 = n => VARS[n] ? n + ((turn[n] = ((turn[n] ?? Math.random() * VARS[n] | 0) + 1) % VARS[n]) + 1) : n;
+const ui = n => snd(pick2(n), .55);
+// Lo que dice Zetta. El audio está en inglés y esto es su subtítulo.
+const VOZ = {
+  z_start1: '¿Listos? ¡Hagamos magia!', z_start2: '¡Este escenario es nuestro!', z_combo1: '¡Sí! ¡Así se hace!', z_combo2: '¡Estás imparable!', z_combo3: '¡No pares ahora!', z_low: '¡Quédate conmigo!',
+  z_win_s: '¡Fue perfecto! ¡Nos aman!', z_win: '¡Qué gran show! ¡Gracias a todos!', z_win_c: '¡Lo logramos! ¡La próxima, aún mejor!', z_lose: 'Tranquilo. ¿Una vez más, juntos?'
+};
+const FILES = ['ui_rango', 'ui_record', 'fx_sinfonia', 'fx_completa', 'ui_tocar1', 'ui_tocar2', 'ui_jugar', 'ui_volver', ...Object.keys(VOZ), 'z_super', ...[1, 2, 3, 4, 5, 6, 7].map(i => 'z_tut' + i), ...['racha', 'ovacion', 'abucheo', 'derrota'].flatMap(n => ['p_' + n + 1, 'p_' + n + 2])];
+// Una sola voz y un solo público a la vez. Mientras Zetta habla, la música y el público bajan un poco.
+let vz = null, pb = null;
+const cut = o => { try { o.g.gain.setTargetAtTime(0, ac.currentTime, .04); o.s.stop(ac.currentTime + .25) } catch { } };
+const hush = () => { if (vz) cut(vz); if (pb) cut(pb); vz = pb = null; if (gD) gD.gain.setTargetAtTime(1, ac.currentTime, .1); $('cap').hidden = true };
+async function voz(n, force) {
+  if (vz && !force) return false; if (vz) cut(vz); const me = vz = { s: null, g: null }, o = await snd(n, 1.15); if (vz !== me) { if (o) cut(o); return false } if (!o) { vz = null; return false }
+  Object.assign(me, o); const t = ac.currentTime; gD.gain.setTargetAtTime(.62, t, .06); if (pb?.g) pb.g.gain.setTargetAtTime(pb.v * .4, t, .06);
+  const c = $('cap'); if (scr === 'play' && P?.l && VOZ[n]) { c.textContent = VOZ[n]; c.hidden = false }
+  o.s.onended = () => { if (vz !== me) return; vz = null; c.hidden = true; gD.gain.setTargetAtTime(1, ac.currentTime, .15); if (pb?.g) pb.g.gain.setTargetAtTime(pb.v, ac.currentTime, .15); const f = me.then; f?.() }; return true;
+}
+async function crowd(n, v) { if (pb) cut(pb); const me = pb = { v }, o = await snd(pick2(n), vz ? v * .4 : v); if (pb !== me) { if (o) cut(o); return } if (!o) { pb = null; return } Object.assign(me, o); o.s.onended = () => { if (pb === me) pb = null } }
+const after = f => { if (vz) vz.then = f; else f() }; // el público espera a que Zetta termine
+// Golpe al tocar: baqueta suave, igual en los cuatro carriles. mem.keys: 0 apagado, 1 suave, 2 fuerte
+let TAP = null; const HIT = ['Apagado', 'Suave', 'Fuerte'];
+function pluck(l, k) {
+  if (!ac || !mem.keys) return;
+  const b = TAP ??= (() => { const n = ac.sampleRate * .07 | 0, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); let a = 0, z = 0; for (let i = 0; i < n; i++) { const t = i / ac.sampleRate, w = Math.random() * 2 - 1; a += (w - a) * .55; z += (a - z) * .18; d[i] = Math.min(1, t * 1500) * ((a - z) * Math.exp(-t * 130) * .9 + Math.sin(6.2832 * (150 * t - 420 * t * t)) * Math.exp(-t * 75) * .55) } return b })();
+  const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; g.gain.value = [0, .13, .42][mem.keys] * [1, .85, .7][k]; s.connect(g).connect(gF); s.start();
+}
 function tone(f, t, v, type = 'sine', to = f) {
   if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime;
   o.type = type; o.frequency.setValueAtTime(f, n); o.frequency.exponentialRampToValueAtTime(to, n + t); g.gain.setValueAtTime(v, n); g.gain.exponentialRampToValueAtTime(.001, n + t); o.connect(g).connect(gF); o.start(n); o.stop(n + t);
 }
-function theme(on) {
-  if (!on) return menu?.pause();
-  if (!ac) return; menu ??= Object.assign(new Audio('snd/m_menu.mp3'), { loop: true }); vols(); if (mem.vol) menu.play().catch(() => { });
+// Música y público del menú: se repiten por compases exactos, sin hueco. [inicio, fin] del ciclo en segundos
+const LOOPS = { m_menu: [.1, 57.7, .25], p_ambiente: [.3, 9.3, .3] };
+async function theme(on) {
+  if (!on) { if (menu) { const m = menu; menu = null; m.off = true; for (const [s, g] of m.l) { g.gain.setTargetAtTime(0, ac.currentTime, .12); s.stop(ac.currentTime + .7) } } return }
+  if (!ac || menu) return; const me = menu = { l: [], off: false };
+  for (const n in LOOPS) sound(n).then(b => { if (!b || me.off) return; const [a, z, v] = LOOPS[n], s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime; s.buffer = b; s.loop = true; s.loopStart = a; s.loopEnd = z; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .6); s.connect(g).connect(n[0] === 'm' ? gM : gF); s.start(); me.l.push([s, g]) });
 }
 let songBuf = null, songId = '';
 async function song(n, prog) { // solo se guarda la última canción, para no llenar la memoria del celular
@@ -43,7 +80,7 @@ async function song(n, prog) { // solo se guarda la última canción, para no ll
 
 /* ---- Imágenes ---- */
 const IM = {}, img = n => IM[n] ??= new Promise(ok => { const i = new Image(); i.onload = () => { IMG[n] = i; ok(i) }; i.onerror = () => { delete IM[n]; ok(null) }; i.src = `img/${n}.webp` }), IMG = {};
-const ANIM = ['idle', 'ligero', 'fuerte', 'esp1', 'esp2', 'super', 'golpe', 'aturdido', 'victoria', 'ko'];
+const ANIM = ['baile', 'giro', 'sinfonia', 'salto', 'tropiezo', 'canta', 'derrota']; // hojas de 8 cuadros de 400 × 450, pies en (200, 446)
 const pad = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); return c };
 const flower = (x, cx, cy, r, c1, c2) => { x.fillStyle = c1; for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * .4; x.beginPath(); x.ellipse(cx + Math.cos(a) * r * .52, cy + Math.sin(a) * r * .52, r * .5, r * .36, a, 0, 7); x.fill() } x.fillStyle = c2; x.beginPath(); x.arc(cx, cy, r * .24, 0, 7); x.fill() };
 const NOTE = COL.map(c => pad(240, 120, x => {
@@ -66,30 +103,35 @@ function firework() { const x = G.W * (RND() < .5 ? .05 + RND() * .27 : .68 + RN
 /* ---- Pantallas ---- */
 let scr = 'title', from = 'title';
 function go(s) {
-  scr = s; for (const k of ['title', 'pick', 'play', 'res', 'rank']) $(k).hidden = k !== s;
+  const was = scr; if (ac && (was === 'res' || (was === 'play' && s !== 'res'))) hush(); scr = s; for (const k of ['title', 'pick', 'play', 'res', 'rank']) $(k).hidden = k !== s;
   if (s !== 'play') { stopSong(); P = null; ac?.resume(); theme(true); $(s).scrollTop = 0 } else theme(false);
   if (s === 'pick') cards(); if (s === 'rank') rows();
 }
-document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { snd('mover'); go(b.dataset.go) });
-const len = l => { const c = CHARTS[l - 1], s = Math.round(c.end * 30 / c.bpm); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}` };
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+const LS = LV.map((_, l) => l).slice(1); // índices de niveles jugables
+const len = l => { const c = CHARTS[LV[l].map], s = Math.round(c.end * 30 / c.bpm); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}` };
 function cards() {
-  $('cards').innerHTML = [1, 2, 3].map(l => { const v = LV[l], b = mem.best[v.map]; return `<button class="lv" data-l="${l}" style="--c:${v.deep};background-image:url(img/st_${v.st}.webp)"><span class="dif">Nivel ${l}, ${v.dif.toLowerCase()}</span><h3>${v.name}</h3><p>${b ? `Tu mejor: ${num(b.sc)}` : `Dura ${len(l)}`}</p>${b ? `<span class="r">${String(b.rk).replace(/[^SABC]/g, '')}</span>` : ''}</button>` }).join('');
+  const ok = LS.filter(l => mem.best[LV[l].map]).length; $('prog').textContent = ok ? `Llevas ${ok} de ${LS.length} niveles superados` : `${LS.length} niveles te esperan`; $('progB').style.setProperty('--v', ok / LS.length);
+  $('cards').innerHTML = LS.filter(l => !LV[l].i).map(a => { const v = LV[a]; return `<div class="lv" style="--c:${v.deep};background-image:url(img/st_${v.st}.webp)"><h3>${v.name}</h3><p>Dura ${len(a)}</p><div class="difs">${[a, a + 1, a + 2].map(l => { const b = mem.best[LV[l].map]; return `<button data-l="${l}" class="d${LV[l].i}">${LV[l].dif}<small>${b ? `${num(b.sc)} <b>${String(b.rk).replace(/[^SABC]/g, '')}</b>` : 'Sin jugar'}</small></button>` }).join('')}</div></div>` }).join('');
 }
-$('cards').onclick = e => { const b = e.target.closest('.lv'); if (b) { wake(); start(+b.dataset.l) } };
+$('cards').onclick = e => { const b = e.target.closest('[data-l]'); if (b) { wake(); start(+b.dataset.l) } };
 $('bPlay').onclick = () => { wake(); mem.seen ? go('pick') : start(0) };
 $('bTut').onclick = () => { wake(); start(0) };
-$('bRank').onclick = () => { wake(); from = 'title'; go('rank') }; $('rkBack').onclick = () => { snd('mover'); go(from) };
+$('bRank').onclick = () => { wake(); from = 'title'; go('rank') }; $('rkBack').onclick = () => go(from);
 $('full').onclick = async () => { const d = document, r = d.documentElement; try { if (d.fullscreenElement || d.webkitFullscreenElement) await (d.exitFullscreen || d.webkitExitFullscreen).call(d); else await (r.requestFullscreen || r.webkitRequestFullscreen).call(r) } catch { $('full').hidden = true } };
 if (!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen) $('full').hidden = true;
-addEventListener('pointerdown', () => { const was = !!ac; wake(); if (scr !== 'play' && (!was || menu?.paused)) theme(true) }, true);
+addEventListener('pointerdown', () => { const was = !!ac; wake(); if (scr !== 'play') theme(true) }, true);
+
+// Sonido de cada botón: volver, empezar una canción o tocar
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; ui(b.dataset.go || ['rkBack', 'rMenu', 'pEx', 'skip'].includes(b.id) ? 'ui_volver' : b.closest('.difs') || ['rNext', 'rAgain', 'pRe'].includes(b.id) ? 'ui_jugar' : 'ui_tocar') }, true);
 
 /* ---- Ajustes ---- */
 function opts() {
-  $('oV').value = mem.vol; $('oF').value = mem.fx; $('oS').value = mem.speed; $('oD').value = mem.off;
+  $('oK').setAttribute('aria-pressed', !!mem.keys); $('oK').textContent = HIT[mem.keys]; $('oV').value = mem.vol; $('oF').value = mem.fx; $('oS').value = mem.speed; $('oD').value = mem.off;
   $('oVt').textContent = mem.vol + '%'; $('oFt').textContent = mem.fx + '%'; $('oSt').textContent = '×' + mem.speed.toFixed(1); $('oDt').textContent = mem.off + ' ms';
 }
-for (const [i, k] of [['oV', 'vol'], ['oF', 'fx'], ['oS', 'speed'], ['oD', 'off']]) $(i).oninput = e => { mem[k] = +e.target.value; save(); opts(); vols(); if (k === 'vol' && scr !== 'play') theme(!!mem.vol) };
-$('oF').onchange = () => { if (scr !== 'play') snd('mover') };
+for (const [i, k] of [['oV', 'vol'], ['oF', 'fx'], ['oS', 'speed'], ['oD', 'off']]) $(i).oninput = e => { mem[k] = +e.target.value; save(); opts(); vols(); };
+$('oF').onchange = () => { if (scr !== 'play') ui('ui_tocar') }; $('oK').onclick = () => { mem.keys = (mem.keys + 1) % 3; save(); opts(); if (scr !== 'play') pluck(0, 0) };
 $('bOpt').onclick = $('pSet').onclick = () => { wake(); opts(); $('opt').showModal() }; $('oOk').onclick = () => $('opt').close();
 
 /* ---- Partida ----
@@ -98,7 +140,7 @@ let P = null, run = 0;
 const slotT = s => P.off + s * P.E;
 function mk(list) { return list.map(([s, l, d = 0]) => ({ s, l, d, t: slotT(s), te: slotT(s + d), st: 0 })) } // st: 0 pendiente, 1 tocada, 2 sosteniendo, 3 fallada
 async function start(l) {
-  const id = ++run; stopSong(); go('play'); const v = LV[l || 1], C = l ? CHARTS[l - 1] : { off: 0, bpm: 100, end: 1e9, notes: [] };
+  const id = ++run; stopSong(); if (ac) hush(); go('play'); const v = LV[l || 1], C = l ? CHARTS[v.map] : { off: 0, bpm: 100, end: 1e9, notes: [] };
   P = { id, l, v, C, off: C.off, E: 30 / C.bpm, clk: -9, S: new Score(l || 1), down: [0, 0, 0, 0], glow: [0, 0, 0, 0], fx: [], pt: [], rg: [], flash: 0, pop: null, dt: [], z: null, ready: false, paused: false, over: false, notes: [] };
   P.notes = mk(C.notes); $('play').classList.toggle('tut', !l); $('play').classList.remove('hot'); $('coach').hidden = !!l; show($('hand'), false); $('fxs').innerHTML = ''; $('big').innerHTML = '';
   $('load').hidden = false; const bar = p => $('load').lastElementChild.style.setProperty('--v', p); bar(0); $('loadT').textContent = l ? 'Cargando la canción…' : 'Preparando el ensayo…';
@@ -107,16 +149,16 @@ async function start(l) {
     const imgs = Promise.all([...ANIM, 'fx', 'cutin', 'vic', 'st_' + v.st].map(img));
     if (l) { if (!ac) throw 0; buf = await song(v.song, bar) } await imgs;
   } catch (e) { if (id !== run) return; $('loadT').textContent = 'No se pudo cargar la canción. Revisa tu conexión y toca para volver.'; $('load').onclick = () => { $('load').onclick = null; go('pick') }; return }
-  if (id !== run) return; $('load').hidden = true; layout(); hud(true); snd('inicio');
+  if (id !== run) return; $('load').hidden = true; layout(); hud(true);
   if (!l) { P.ready = true; tut(0); return }
-  $('big').innerHTML = `<b>Nivel ${l}</b><small>${v.name}</small>`;
-  P.buf = buf; play(0, 3.2); P.ready = true;
+  $('big').innerHTML = `<b>${v.dif}</b><small>${v.name}</small>`;
+  P.buf = buf; play(0, v.lead ?? 3.2); P.ready = true; voz(pick2('z_start'), true);
   setTimeout(() => { if (P?.id === id) $('big').innerHTML = '' }, 1700);
 }
 const lat = () => ac.outputLatency || ac.baseLatency || 0;
 function play(at, lead) { // at: segundo de la canción; lead: silencio antes de que suene
-  const s = P.src = ac.createBufferSource(), g = P.g = ac.createGain(), n = ac.currentTime + .05; s.buffer = P.buf; s.connect(g).connect(gM); s.start(n + lead, at);
-  P.t0 = n + lead - at; const end = slotT(P.C.end), bar4 = P.E * 8; g.gain.setValueAtTime(1, P.t0 + end - bar4 / 2); g.gain.linearRampToValueAtTime(0, P.t0 + end + 1.2); P.clk = at - lead;
+  const s = P.src = ac.createBufferSource(), g = P.g = ac.createGain(), n = ac.currentTime + .05; s.buffer = P.buf; s.connect(g).connect(gD); s.start(n + lead, at);
+  P.t0 = n + lead - at; const end = slotT(P.C.end), bar4 = P.E * 8; const vol = P.v.vol ?? 1; g.gain.value = vol; if (!P.v.final) { g.gain.setValueAtTime(vol, P.t0 + end - bar4 / 2); g.gain.linearRampToValueAtTime(0, P.t0 + end + 1.2) } P.clk = at - lead;
 }
 function stopSong() { try { P?.src?.stop() } catch { } if (P) P.src = null }
 function tick(ts) {
@@ -133,7 +175,7 @@ function judge() {
   const w = P.v.win[2];
   for (const n of P.notes) {
     if (n.t > P.clk + 1) break;
-    if (!n.st && P.clk - n.t > w) { n.st = 3; P.S.miss(); say(3); oops(); hud() }
+    if (!n.st && P.clk - n.t > w) { n.st = 3; P.S.miss(); say(3); oops(); mala(); hud() }
     else if (n.st === 2) {
       if (P.clk >= n.te) { n.st = 1; P.S.tail(n.s + n.d); boom(n.l, 0); hud() }
       else if (!P.down[n.l] && P.clk < n.te - .16) { n.st = 1; n.cut = P.clk; P.S.drop(); say(3); hud() }
@@ -149,15 +191,25 @@ function press(l, ts) {
 }
 function release(l) { if (P) P.down[l] = Math.max(0, P.down[l] - 1) }
 function got(n, k, d) {
-  n.st = n.d ? 2 : 1; const on = P.S.hit(k, n.s); say(k, d); boom(n.l, k); tone([1320, 1100, 880][k], .07, .1, 'triangle', [1760, 1320, 900][k]);
-  if (n.d) act('esp1', .7); else if (P.S.combo % 25 === 0) { act('victoria', .8); P.pop.big = 1 }
-  if (on) sinfonia(); hud();
+  n.st = n.d ? 2 : 1; const on = P.S.hit(k, n.s); say(k, d); boom(n.l, k); pluck(n.l, k);
+  if (n.d) act('canta', Math.max(.9, n.d * P.E)); else if (P.S.combo % 25 === 0) { act('salto', .8); P.pop.big = 1 }
+  if (on) sinfonia(); else racha(); hud();
+}
+function racha() { // 25, 50, 100, 200… con frase de Zetta; el público, también cada 50
+  const c = P.S.combo; if (c !== 25 && (c < 50 || c % 50)) return; const n = performance.now();
+  if ((c < 51 || c % 100 === 0) && n - (P.vt || -1e5) > 9000) { P.vt = n; voz(c === 25 ? 'z_combo1' : c === 50 ? 'z_combo2' : ['z_combo3', 'z_combo2', 'z_combo1'][(c / 100 - 1) % 3]) } const id = P.id; setTimeout(() => after(() => { if (P?.id === id && !P.over) crowd('p_racha', c >= 100 ? .6 : .45) }), 30);
+}
+function mala() { // cinco fallos casi seguidos: abucheo, máximo uno cada 12 s. Poca energía: Zetta pide ayuda
+  const n = performance.now(); P.ms = (P.ms || []).filter(t => n - t < 5000); P.ms.push(n);
+  if (P.S.life < 30 && P.S.life > 0 && n - (P.lt || -1e5) > 20000) { P.lt = n; voz('z_low') }
+  if (P.ms.length >= 5 && n - (P.bt || -1e5) > 12000) { P.bt = n; P.ms = []; const id = P.id; setTimeout(() => after(() => { if (P?.id === id && !P.over) crowd('p_abucheo', .38) }), 30) }
 }
 const say = (k, d = 0) => P.pop = { k, t: performance.now(), late: k && k < 3 ? (d > 0 ? 'tarde' : 'pronto') : '' };
 const boom = (l, k) => { P.fx.push({ l, k, t: performance.now() }); if (P.l && k < 2 && P.S.hot(slot())) spray(lx(l), G.yh, 5, 330, { up: 1.3, g: 700, s: 20, l: .55 }) };
-function oops() { const n = performance.now(); if (n - (P.ow || 0) > 1600) { P.ow = n; act('golpe', .55) } }
+function oops() { const n = performance.now(); if (n - (P.ow || 0) > 1600) { P.ow = n; act('tropiezo', .95) } }
 function sinfonia() {
-  snd('super'); act('super', 1.2); const y = G.yt * .62; P.base = P.S.sc; P.flash = 1; P.won2 = 0; try { navigator.vibrate?.([60, 40, 120]) } catch { }
+  snd('fx_sinfonia', .75); { const id = P.id; setTimeout(() => P?.id === id && !P.over && voz('z_super', true), 320); setTimeout(() => after(() => { if (P?.id === id && !P.over) crowd('p_racha', .6) }), 420); }
+  act('sinfonia', 1); const y = G.yt * .62; P.base = P.S.sc; P.flash = 1; P.won2 = 0; try { navigator.vibrate?.([60, 40, 120]) } catch { }
   if (!calm) {
     ['#ffffff', '#ffd35c', '#2fe0d8', '#ff7ec0'].forEach((c, i) => ring(G.cx, y, Math.max(G.W, G.H) * .75, c, 1.1, i * .13)); for (let l = 0; l < 4; l++) { ring(lx(l), G.yh, G.w * .3, COL[l], .7, l * .07, .42); spray(lx(l), G.yh, 12, 520, { up: .9, g: 620, s: 26, l: 1 }) }
     spray(G.cx, y, 90, Math.min(620, G.W * 1.1), { g: 190, s: 34, l: 1.6 }); [0, .3, .6, .9].forEach(t => { const id = P.id; setTimeout(() => P?.id === id && !P.paused && firework(), t * 1000) });
@@ -165,6 +217,7 @@ function sinfonia() {
   const d = document.createElement('div'); d.id = 'cut'; d.innerHTML = '<img src="img/cutin.webp" alt=""><b>¡Sinfonía celestial!<br>Puntos ×2</b>'; $('fxs').replaceChildren(d); setTimeout(() => d.remove(), calm ? 900 : 1250);
 }
 function sinfoniaFin() { // cierre: cuántos puntos dejó la Sinfonía
+  snd('fx_completa', .7);
   const d = document.createElement('div'); d.id = 'sum'; d.innerHTML = `¡Sinfonía completa!<b>+${num(P.S.sc - P.base)}</b>`; $('fxs').replaceChildren(d); setTimeout(() => d.remove(), 1500);
   if (calm) return; P.flash = .5; for (let i = 0; i < 4; i++) firework(); spray(G.cx, G.yt * .6, 50, 380, { s: 28, l: 1.3 }); ring(G.cx, G.yt * .6, G.W * .6, '#ffd35c', .8);
 }
@@ -173,40 +226,40 @@ function hud(all) {
   const S = P.S; $('sc').textContent = num(S.sc); $('life').lastElementChild.style.setProperty('--v', S.life / 100); $('life').classList.toggle('low', S.life < 30); $('mu').textContent = '×' + S.mult * (S.hot(slot()) ? 2 : 1); if (all) $('life').classList.remove('glow'), $('fev').classList.remove('glow');
 }
 function lose() {
-  if (P.over) return; P.over = P.lost = true; const id = P.id; P.z = { a: 'ko', t: performance.now(), dur: 1100, lock: 1 };
-  const n = ac.currentTime; try { P.src.playbackRate.setValueAtTime(1, n); P.src.playbackRate.linearRampToValueAtTime(.2, n + 1.2); P.g.gain.cancelScheduledValues(n); P.g.gain.setValueAtTime(1, n); P.g.gain.linearRampToValueAtTime(0, n + 1.3) } catch { }
+  if (P.over) return; P.over = P.lost = true; const id = P.id; P.z = { a: 'derrota', t: performance.now(), dur: 1500, lock: 1 }; hush(); crowd('p_derrota', .6);
+  const n = ac.currentTime; try { P.src.playbackRate.setValueAtTime(1, n); P.src.playbackRate.linearRampToValueAtTime(.2, n + 1.2); P.g.gain.cancelScheduledValues(n); P.g.gain.setValueAtTime(P.v.vol ?? 1, n); P.g.gain.linearRampToValueAtTime(0, n + 1.3) } catch { }
   setTimeout(() => P?.id === id && results(false), 1900);
 }
-function finish() { if (P.over) return; P.over = true; const id = P.id; P.z = { a: 'victoria', t: performance.now(), dur: 1200, lock: 1 }; snd('victoria'); setTimeout(() => P?.id === id && results(true), 1700) }
+function finish() { if (P.over) return; P.over = true; const id = P.id; P.z = { a: 'salto', t: performance.now(), dur: 1000, lock: 1 }; hush(); crowd('p_ovacion', .75); setTimeout(() => P?.id === id && results(true), 1700) }
 
 /* ---- Pausa ---- */
-function pause() { if (!P || !P.ready || P.paused || P.over) return; P.paused = true; P.down = [0, 0, 0, 0]; run++; P.id = run; $('big').innerHTML = ''; ac?.suspend(); if (!$('pau').open) $('pau').showModal() }
+function pause() { if (!P || !P.ready || P.paused || P.over) return; P.paused = true; P.down = [0, 0, 0, 0]; run++; P.id = run; $('big').innerHTML = ''; ac?.suspend(); count ??= Object.assign(new Audio('snd/ui_cuenta.mp3'), { preload: 'auto' }); if (!$('pau').open) $('pau').showModal() }
 async function resume() {
   if (!P?.paused) return; const id = P.id; $('pau').close(); $('opt').close();
-  if (P.l) for (const k of [3, 2, 1]) { $('big').innerHTML = `<b>${k}</b>`; await new Promise(r => setTimeout(r, 600)); if (P?.id !== id || $('pau').open) return }
+  if (P.l) for (const k of [3, 2, 1]) { $('big').innerHTML = `<b>${k}</b>`; if (mem.fx) { count.volume = mem.fx / 100 * .6; count.currentTime = 0; count.play().catch(() => { }) } await new Promise(r => setTimeout(r, 600)); if (P?.id !== id || $('pau').open) return }
   $('big').innerHTML = ''; P.ts = performance.now(); try { await ac?.resume() } catch { } if (P?.id === id) P.paused = false;
 }
 $('bPause').onclick = pause; $('pGo').onclick = resume; $('pau').oncancel = e => { e.preventDefault(); resume() };
 $('pRe').onclick = () => { $('pau').close(); const l = P.l; P.paused = false; ac?.resume(); start(l) };
 $('pEx').onclick = () => { $('pau').close(); P.paused = false; run++; go(P.l ? 'pick' : 'title') };
-document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); menu?.pause() } else if (scr !== 'play') theme(true) });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); ac?.suspend() } else if (scr !== 'play') ac?.resume() });
 
 /* ---- Ensayo ---- */
 const how = touch ? 'toca ese carril' : 'pulsa su tecla (D, F, J o K) o haz clic en el carril';
 const TUT = [
-  { t: '¡Hola! Soy Zetta. Hoy hay concierto y necesito tu ritmo. ¿Ensayamos?' },
-  { t: `Las flores bajan por cuatro carriles. Cuando una llegue a su aro, ${how}.`, notes: [[0, 1], [4, 2], [8, 0], [12, 3]], freeze: 1 },
-  { t: 'Ahora sigue el pulso. Las flores ya no te esperan: acierta 5 de 8.', notes: [[0, 1], [2, 2], [4, 1], [6, 2], [8, 0], [10, 3], [12, 0], [14, 3]], need: 5 },
-  { t: 'Esta es una flor larga. Toca y mantén hasta que pase toda la cinta.', notes: [[0, 1, 6]], freeze: 1 },
-  { t: 'Dos juntas: toca los dos carriles al mismo tiempo.', notes: [[0, 0], [0, 3]], freeze: 1 },
-  { t: 'Cada acierto carga la Sinfonía. Cuando se llena, tus puntos valen el doble por un rato.', glow: 'fev' },
-  { t: 'Si fallas, pierdo energía. Si se acaba, termina el show. ¡Cuento contigo!', glow: 'life', end: 1 }];
+  { t: '¡Hola, soy Zetta! Hoy hay concierto y necesito tu ritmo. ¿Ensayamos?' },
+  { t: `Toca cuando la flor llegue al aro: ${how}.`, notes: [[0, 1], [4, 2], [8, 0], [12, 3]], freeze: 1 },
+  { t: '¡Ahora sigue el ritmo! Las flores ya no te esperan: acierta 5 de 8.', notes: [[0, 1], [2, 2], [4, 1], [6, 2], [8, 0], [10, 3], [12, 0], [14, 3]], need: 5 },
+  { t: 'Mantén... ¡no sueltes! En las flores largas, espera a que pase toda la cinta.', notes: [[0, 1, 6]], freeze: 1 },
+  { t: '¡Dos a la vez! Toca los dos carriles juntos.', notes: [[0, 0], [0, 3]], freeze: 1 },
+  { t: '¡Llena mi Sinfonía con tus aciertos y duplica tus puntos por un rato!', glow: 'fev' },
+  { t: 'Cuida mi energía: baja cuando fallas, y si se acaba, termina el show. ¡Cuento contigo!', glow: 'life', end: 1 }];
 const talk = t => $('say').textContent = t;
 function tut(k, msg) {
-  const T = TUT[k]; P.k = k; P.T = T; P.clk = -2.2; P.beat = -99; P.down = [0, 0, 0, 0]; P.notes = T.notes ? mk(T.notes) : []; talk(msg || T.t); P.S.life = T.glow === 'life' ? 60 : 100; P.S.fev = T.glow === 'fev' ? .7 : 0;
+  const T = TUT[k]; if (P.k !== k) voz('z_tut' + (k + 1), true); P.k = k; P.T = T; P.clk = -2.2; P.beat = -99; P.down = [0, 0, 0, 0]; P.notes = T.notes ? mk(T.notes) : []; talk(msg || T.t); P.S.life = T.glow === 'life' ? 60 : 100; P.S.fev = T.glow === 'fev' ? .7 : 0;
   $('next').hidden = !!T.notes; $('next').textContent = T.end ? '¡Al escenario!' : k ? 'Siguiente' : '¡Vamos!'; $('skip').hidden = k > 0; hud(true); if (T.glow) $(T.glow).classList.add('glow');
 }
-$('next').onclick = () => { snd('mover'); if (P.T.end) tutEnd(); else tut(P.k + 1) }; $('skip').onclick = () => tutEnd();
+$('next').onclick = () => { if (P.T.end) tutEnd(); else tut(P.k + 1) }; $('skip').onclick = () => tutEnd();
 function tutEnd() { mem.seen = true; save(); run++; go('pick') }
 function tutTick(dt) {
   const T = P.T; let hold = null; if (!T?.notes) { P.clk += dt; show($('hand'), false); return }
@@ -221,12 +274,12 @@ function tutTick(dt) {
   const last = P.notes[P.notes.length - 1];
   if (P.notes.every(n => n.st === 1 || n.st === 3) && P.clk > last.te + .7) {
     const ok = P.notes.filter(n => n.st === 1).length; if (T.need && ok < T.need) return tut(P.k, `Acertaste ${ok} de ${P.notes.length}. Va de nuevo: escucha el tambor y toca cuando la flor cruce el aro.`);
-    act('victoria', .8); tut(P.k + 1);
+    act('salto', .8); tut(P.k + 1);
   }
 }
 function tutPress(l) {
   const T = P.T; if (!T?.notes) return; const w = T.freeze ? .3 : .17, n = P.notes.find(n => n.l === l && !n.st && Math.abs(n.t - P.clk) <= w);
-  if (n) { n.st = n.d ? 2 : 1; const a = Math.abs(n.t - P.clk); const k = T.freeze || a < .07 ? 0 : a < .12 ? 1 : 2; say(k, P.clk - n.t); boom(l, k); act(n.d ? 'esp1' : 'ligero', .5); return tone(1320, .07, .12, 'triangle', 1760) }
+  if (n) { n.st = n.d ? 2 : 1; const a = Math.abs(n.t - P.clk); const k = T.freeze || a < .07 ? 0 : a < .12 ? 1 : 2; say(k, P.clk - n.t); boom(l, k); n.d ? act('canta', 1.8) : act('salto', .6); return pluck(l, k) }
   if (T.freeze) { const f = P.notes.find(n => !n.st); if (f) talk(f.t <= P.clk ? 'Ese carril no. Toca el que señala la mano.' : f.l === l ? 'Todavía no. Espera a que la flor llegue al aro.' : T.t) }
 }
 
@@ -245,7 +298,8 @@ addEventListener('blur', () => { held.clear(); if (P) P.down = [0, 0, 0, 0] });
 const lerp = (a, b, t) => a + (b - a) * t, TOP = .36;
 function layout() {
   const W = cv.clientWidth, H = cv.clientHeight, z = Math.min(devicePixelRatio || 1, 2); if (!W || !H || !P) return; if (cv.width !== Math.round(W * z)) cv.width = Math.round(W * z); if (cv.height !== Math.round(H * z)) cv.height = Math.round(H * z);
-  Object.assign(G, { W, H, z, cx: W / 2, w: Math.min(W, 580, H * .86), yt: Math.max(H * .41, P.l ? 0 : Math.min(330, H * .46)), yh: H - Math.max(84, H * .14) });
+  Object.assign(G, { W, H, z, cx: W / 2, w: Math.min(W, 580, H * .86), yt: Math.max(H * .41, P.l ? 0 : Math.min(330, H * .46)), yh: H - Math.max(96, H * .165) });
+  seats();
   G.fr = pad(Math.ceil(W / 2), Math.ceil(H / 2), x => { const w = W / 2, h = H / 2, q = Math.min(w, h) * .13; for (const [a, b, c, d, k] of [[0, 0, q, 0, 0], [w, 0, w - q, 0, 2], [0, 0, 0, q, 3], [0, h, 0, h - q, 1]]) { const g = x.createLinearGradient(a, b, c, d); g.addColorStop(0, COL[k] + 'cc'); g.addColorStop(1, COL[k] + '00'); x.fillStyle = g; x.fillRect(0, 0, w, h) } });
   const i = IMG['st_' + P.v.st]; // el piso del escenario queda donde empiezan los carriles
   G.bg = pad(cv.width, cv.height, x => {
@@ -259,12 +313,51 @@ const sc = y => lerp(TOP, 1, (y - G.yt) / (G.yh - G.yt)), xe = (e, y) => G.cx + 
 const K = 1.7, K1 = 1 / (1 + K), yOf = d => lerp(G.yt, G.yh, (1 / Math.max(.2, 1 + K * d) - K1) / (1 - K1)); // d: 0 en el aro, 1 en el horizonte
 const quad = (a, b, y1, y2) => { X.beginPath(); X.moveTo(xe(a, y1), y1); X.lineTo(xe(b, y1), y1); X.lineTo(xe(b, y2), y2); X.lineTo(xe(a, y2), y2); X.closePath() };
 const petals = Array.from({ length: calm ? 0 : 26 }, () => ({ x: Math.random(), y: Math.random(), v: .03 + Math.random() * .06, a: Math.random() * 6, s: .5 + Math.random() * .9 }));
+/* Público: siluetas de espaldas a los lados de los carriles. Saltan con la racha y se apagan con los abucheos */
+const FAN = [0, 1, 2, 3].flatMap(h => [0, 1].map(up => pad(120, 220, x => { // h: peinado; up: brazos arriba
+  const ink = '#0c0726', line = (a, w) => { x.lineWidth = w; x.beginPath(); a.forEach(([u, v], i) => i ? x.lineTo(u, v) : x.moveTo(u, v)); x.stroke() };
+  const body = () => {
+    x.lineCap = x.lineJoin = 'round';
+    if (up) { line([[36, 128], [24, 88], [30, 46]], 13); if (h !== 2) line([[84, 128], [98, 92], [90, 52]], 13) }
+    x.beginPath(); x.moveTo(24, 220); x.lineTo(28, 140); x.quadraticCurveTo(32, 116, 60, 114); x.quadraticCurveTo(88, 116, 92, 140); x.lineTo(96, 220); x.fill(); x.fillRect(52, 98, 16, 22);
+    x.beginPath(); x.ellipse(60, 86, 19, 22, 0, 0, 7); x.fill();
+    if (h === 0) { x.beginPath(); x.arc(43, 66, 10, 0, 7); x.arc(77, 66, 10, 0, 7); x.fill() }
+    if (h === 1) { x.beginPath(); x.moveTo(38, 80); x.quadraticCurveTo(34, 140, 42, 152); x.lineTo(78, 152); x.quadraticCurveTo(86, 140, 82, 80); x.fill() }
+    if (h === 2) { x.beginPath(); for (const [u, v] of [[40, 78], [38, 60], [50, 66], [58, 54], [66, 66], [80, 58], [81, 80]]) x.lineTo(u, v); x.fill() }
+    if (h === 3) { x.beginPath(); x.ellipse(60, 60, 8, 9, 0, 0, 7); x.fill(); line([[60, 66], [74, 74], [80, 118]], 9) }
+  };
+  x.fillStyle = x.strokeStyle = '#8f7bff'; x.save(); x.translate(0, -2.5); body(); x.restore(); x.fillStyle = x.strokeStyle = ink; body(); // borde de luz del escenario
+  x.globalCompositeOperation = 'destination-out'; const g = x.createLinearGradient(0, 150, 0, 220); g.addColorStop(0, '#0000'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 150, 120, 70);
+})));
+function seats() { // lugares a los lados, de la fila lejana a la cercana, sin pisar los carriles
+  const a = [], { W, H, yt } = G, rnd = Math.random; G.ema = 0; G.cuts ??= 0;
+  for (let i = 0; i < 4; i++) { const y = yt + H * (.055 + i * .062), k = Math.min(W, 900) / 390 * (.27 + i * .075), w = 66 * k, half = G.w / 2 * sc(y) + 30 * k; for (let d = half; d < W / 2 + w; d += w * (.85 + rnd() * .35)) for (const m of [-1, 1]) a.push({ x: G.cx + m * (d + rnd() * w * .2), y: y + rnd() * 8 * k, k, h: rnd() * 4 | 0, ph: rnd(), am: .7 + rnd() * .6, c: rnd() * 4 | 0, st: rnd() < .62, al: .8 + i * .066 }) }
+  G.fans = a.filter((_, i) => G.cuts < 1 || (G.cuts < 2 ? (i >> 1) % 2 : (i >> 1) % 4 === 1)).sort((u, v) => u.y - v.y);
+}
+function publico(now, dt, beat, hot) {
+  if (!P.l || !G.fans) return; if (dt) G.ema = lerp(G.ema || .016, dt, .012); if (G.ema > .027 && G.cuts < 2 && now - (G.ct || now - 1e4) > 3000) { G.ct = now; G.cuts++; seats() } // equipo lento: menos gente
+  const S = P.S, boo = now - (P.bt || -1e6) < 4500;
+  const goal = P.lost || boo ? -1 : P.over || hot ? 1.25 : S.life < 30 && S.combo < 8 ? -.3 : .2 + Math.min(1, S.combo / 50) * .8; P.mood = lerp(P.mood ?? .3, goal, Math.min(1, dt * (goal < 0 ? 5 : 2.5)));
+  const m = P.mood, jump = calm ? 0 : Math.max(0, m);
+  for (const f of G.fans) {
+    const t = beat + f.ph * (m > .9 ? .12 : .45), b = Math.abs(Math.sin(t * Math.PI)), up = m > .28 + f.ph * .5, y = f.y - b * jump * f.am * 20 * f.k + (m < 0 ? -m * 9 * f.k : 0), sw = calm ? 0 : Math.sin(t * Math.PI + (m < 0 ? now / 130 : 0)) * (m < 0 ? .05 : .07), w = 120 * f.k, h = 220 * f.k;
+    X.save(); X.translate(f.x, y); X.rotate(sw); X.globalAlpha = f.al; X.drawImage(FAN[f.h * 2 + (up ? 1 : 0)], -w / 2, -h * .52, w, h);
+    if (f.st && up) { // barra de luz en la mano
+      const c = hot ? 3 : f.c, sx = -30 * f.k, sy = (46 - 114) * f.k, g = 30 * f.k * (1 + b * .3); X.globalAlpha = Math.min(1, m) * .95; X.strokeStyle = COL[c]; X.lineWidth = 6 * f.k; X.lineCap = 'round'; X.beginPath(); X.moveTo(sx, sy); X.lineTo(sx + 3 * f.k, sy - 24 * f.k); X.stroke(); X.globalCompositeOperation = 'lighter'; X.globalAlpha *= .7; X.drawImage(GLOW[c], sx - g, sy - 12 * f.k - g, g * 2, g * 2)
+    }
+    X.restore();
+  }
+  X.globalAlpha = 1;
+}
 function zetta(now, beat, hot) {
-  const z = P.z; let a = 'idle', f; if (z) { const u = (now - z.t) / z.dur; if (u < 1 || z.lock) { a = z.a; f = Math.min(7, Math.floor(u * 8)) } else P.z = null }
-  if (f == null) { const b = Math.max(0, beat), i = Math.floor(b / 2) * 2, m = hot ? ['esp2', 'super', 'esp1', 'super'][i / 2 % 4] : P.S.life < 25 && P.l ? 'aturdido' : (P.v.dance || {})[i % 16]; if (P.l && m) a = m; f = Math.floor(((beat % 2 + 2) % 2) * 4) }
+  const z = P.z; let a = 'baile', f; if (z) { const u = (now - z.t) / z.dur; if (u < 1 || z.lock) { a = z.a; f = Math.min(7, Math.floor(u * 8)) } else P.z = null }
+  if (f == null) { // a = hoja, f = cuadro. Cada baile dura dos pulsos
+    const b = Math.max(0, beat), i = Math.floor(b / 2) * 2, m = (P.v.dance || {})[i % 16]; f = Math.floor(((beat % 2 + 2) % 2) * 4);
+    if (hot) { a = 'sinfonia'; if (i / 2 % 2) f = f < 4 ? 0 : 7 } else if (P.l && P.S.life < 25) { a = 'derrota'; f = 1 + (f >> 2) } else if (P.l && m) a = m;
+  }
   const im = IMG[a]; if (!im) return; const h = Math.min(2.3, (G.yt - (P.l ? 62 : G.W < 700 ? 150 : 170)) / 200), k = Math.max(.8, h), b = calm ? 0 : Math.pow(1 - ((beat % 1) + 1) % 1, 3), sy = k * (1 - b * .025), sx = k * (1 + b * .02), y = G.yt + G.H * .025;
   X.save(); X.translate(G.cx, y); X.scale(1, .26); let g = X.createRadialGradient(0, 0, 0, 0, 0, 95 * k); g.addColorStop(0, hot ? '#ffd35ccc' : '#2fe0d8aa'); g.addColorStop(1, '#2fe0d800'); X.fillStyle = g; X.beginPath(); X.arc(0, 0, 95 * k, 0, 7); X.fill(); X.restore();
-  X.drawImage(im, f * 340, 0, 340, 272, G.cx - 172 * sx, y - 268 * sy, 340 * sx, 272 * sy);
+  const q = .47; X.imageSmoothingQuality = 'high'; X.drawImage(im, f * 400, 0, 400, 450, G.cx - 200 * q * sx, y - 446 * q * sy, 400 * q * sx, 450 * q * sy);
 }
 function effects(dt, au, pul) {
   const { W, H } = G; if (P.paused) dt = 0; X.globalCompositeOperation = 'lighter';
@@ -278,7 +371,7 @@ function effects(dt, au, pul) {
 function draw(now, dt) {
   const { W, H, z, yt, yh } = G, s = slot(), beat = s / 2, hot = P.S.hot(s) && !P.lost, pul = calm ? .3 : Math.pow(1 - ((beat % 1) + 1) % 1, 2), ap = P.v.ap / mem.speed;
   X.setTransform(1, 0, 0, 1, 0, 0); X.globalAlpha = 1; X.drawImage(G.bg, 0, 0); X.setTransform(z, 0, 0, z, 0, 0);
-  if ((P.l === 3 || hot) && !calm) { X.globalCompositeOperation = 'lighter'; for (let i = 0; i < 4; i++) { const a = Math.sin(beat * .39 + i * 1.7) * .5, x0 = W * (.14 + i * .24), L = yt * 1.25; const gr = X.createLinearGradient(0, 0, 0, L); gr.addColorStop(0, COL[i]); gr.addColorStop(.8, COL[i] + '00'); X.globalAlpha = .2 + pul * .2; X.fillStyle = gr; X.beginPath(); X.moveTo(x0, -10); X.lineTo(x0 + Math.sin(a - .09) * L, L); X.lineTo(x0 + Math.sin(a + .09) * L, L); X.fill() } X.globalCompositeOperation = 'source-over'; X.globalAlpha = 1 }
+  if ((P.v.st === 'concierto' || hot) && !calm) { X.globalCompositeOperation = 'lighter'; for (let i = 0; i < 4; i++) { const a = Math.sin(beat * .39 + i * 1.7) * .5, x0 = W * (.14 + i * .24), L = yt * 1.25; const gr = X.createLinearGradient(0, 0, 0, L); gr.addColorStop(0, COL[i]); gr.addColorStop(.8, COL[i] + '00'); X.globalAlpha = .2 + pul * .2; X.fillStyle = gr; X.beginPath(); X.moveTo(x0, -10); X.lineTo(x0 + Math.sin(a - .09) * L, L); X.lineTo(x0 + Math.sin(a + .09) * L, L); X.fill() } X.globalCompositeOperation = 'source-over'; X.globalAlpha = 1 }
   P.aura = Math.max(0, Math.min(1, (P.aura || 0) + (hot ? dt * 4 : -dt * 2.5))); const au = P.aura;
   if (au > 0) { // rayos que giran detrás de Zetta y resplandor al pulso
     const y = yt * .62, L = Math.hypot(W, H) * .6; X.save(); X.beginPath(); X.rect(0, 0, W, yt); X.clip(); X.globalCompositeOperation = 'lighter'; X.translate(G.cx, y);
@@ -287,7 +380,7 @@ function draw(now, dt) {
     const q = yt * (.75 + pul * .12); X.globalAlpha = au * .42; X.drawImage(GLOW[3], -q, -q, q * 2, q * 2); X.restore();
     if (hot && !calm) { const b = Math.floor(beat); if (b !== P.fb) { P.fb = b; firework(); if (b % 4 === 0) ring(G.cx, yt + 8, G.w * .7, '#ffd35c', .7, 0, .26) } if (RND() < dt * 26) P.pt.push({ x: G.cx + (RND() - .5) * yt * .6, y: yt + 6, vx: (RND() - .5) * 30, vy: -90 - RND() * 130, g: -30, t: 0, l: .9 + RND() * .6, s: 14 + RND() * 14, im: RND() < .4 ? STAR : GLOW[RND() * 4 | 0], a: RND() * 6, w: 3 }) }
   }
-  zetta(now, beat, hot);
+  zetta(now, beat, hot); publico(now, dt, beat, hot);
   // carriles
   let g = X.createLinearGradient(0, yt, 0, H); g.addColorStop(0, '#0b072400'); g.addColorStop(.12, '#0b0724b0'); g.addColorStop(1, '#0b0724e0'); X.fillStyle = g; quad(0, 4, yt, H); X.fill();
   for (let l = 0; l < 4; l++) { P.glow[l] = P.down[l] ? 1 : Math.max(0, P.glow[l] - dt * 5); if (P.glow[l] > 0) { g = X.createLinearGradient(0, yt, 0, yh); g.addColorStop(.25, COL[l] + '00'); g.addColorStop(1, COL[l] + '99'); X.globalAlpha = P.glow[l]; X.fillStyle = g; quad(l, l + 1, yt, H); X.fill(); X.globalAlpha = 1 } }
@@ -326,19 +419,21 @@ requestAnimationFrame(loop);
 const ro = new ResizeObserver(() => layout()); ro.observe($('play'));
 
 /* ---- Resultados ---- */
-let R = null;
+let R = null, RS = null;
 function results(won) {
   const { S, l, v, dt } = P, pct = Math.floor(P.S.acc * 1000) / 10, prog = Math.floor(Math.min(1, slot() / P.C.end) * 100); R = { l, won, sc: S.sc, ac: Math.round(S.acc * 1000), saved: false };
   const b = mem.best[v.map], rec = won && (!b || S.sc > b.sc); if (rec) { mem.best[v.map] = { sc: S.sc, rk: S.rank }; save() }
-  mine = ''; go('res'); $('res').style.backgroundImage = `url(img/st_${v.st}.webp)`; $('ri').src = won || !IMG.aturdido ? 'img/vic.webp' : pad(300, 320, x => x.drawImage(IMG.aturdido, 1108, 94, 168, 179, 0, 0, 300, 320)).toDataURL(); $('rk').textContent = won ? S.rank : ''; $('rt').textContent = !won ? 'Se acabó la energía' : S.q[3] ? (rec && b ? '¡Tu nuevo récord!' : '¡Qué gran show!') : '¡Combo completo!'; $('rs').textContent = num(S.sc);
-  $('rc').textContent = won ? `Precisión ${pct}%. Combo máximo: ${S.max}.` : `Llegaste al ${prog}% de la canción. Combo máximo: ${S.max}.`;
+  mine = ''; go('res'); const vf = !won ? 'z_lose' : S.rank === 'S' ? 'z_win_s' : S.rank === 'C' ? 'z_win_c' : 'z_win'; $('rv').textContent = `«${VOZ[vf]}»`;
+  const R0 = {}; RS = R0; const at = (t, f) => setTimeout(() => RS === R0 && scr === 'res' && f(), t); // rango, récord y luego la voz
+  if (won) { at(250, () => snd('ui_rango', .7)); if (rec && b) at(1000, () => snd('ui_record', .6)) } at(!won ? 100 : rec && b ? 2300 : 1000, () => voz(vf, true)); $('res').style.backgroundImage = `url(img/st_${v.st}.webp)`; $('ri').src = won || !IMG.derrota ? 'img/vic.webp' : pad(450, 480, x => x.drawImage(IMG.derrota, 6 * 400 + 20, 140, 360, 310, 0, 92, 450, 388)).toDataURL(); $('rk').textContent = won ? S.rank : ''; $('rt').textContent = !won ? 'Se acabó la energía' : S.q[3] ? (rec && b ? '¡Tu nuevo récord!' : '¡Qué gran show!') : '¡Combo completo!'; $('rs').textContent = num(S.sc); $('rd').textContent = `${v.name}, ${v.dif.toLowerCase()}`;
+  $('rc').textContent = won ? `Precisión ${pct}%. Combo máximo: ${S.max}.${rec && b ? ' ¡Nuevo récord!' : ''}` : `Llegaste al ${prog}% de la canción. Combo máximo: ${S.max}.`;
   $('rq').innerHTML = ['Perfecto', 'Genial', 'Bien', 'Fallo'].map((t, i) => `<div><b style="color:${['#ffd35c', '#2fe0d8', '#e3d8ff', '#ff8fa3'][i]}">${S.q[i]}</b>${t}</div>`).join('');
   $('sign').hidden = !won || !S.sc; $('note').textContent = ''; $('ini').value = clean(mem.ini); $('save').disabled = !$('ini').value;
   const m = dt.length > 20 ? dt.slice().sort((a, b) => a - b)[dt.length >> 1] * 1000 : 0, fix = Math.round(m / 5) * 5; $('adj').hidden = Math.abs(fix) < 25;
   $('adjT').textContent = `Tus toques salen unos ${Math.abs(fix)} ms ${fix > 0 ? 'tarde' : 'pronto'}. Puede ser el retraso del audio.`; $('adjB').onclick = () => { mem.off = Math.max(-250, Math.min(250, mem.off + fix)); save(); $('adjT').textContent = 'Listo: la próxima partida ya lo tiene en cuenta.'; $('adjB').hidden = true }; $('adjB').hidden = false;
-  $('rNext').textContent = won && l < 3 ? `Siguiente: ${LV[l + 1].name}` : won ? 'Ver ranking' : 'Intentarlo otra vez'; $('rAgain').hidden = !won; $('rMenu').style.gridColumn = won ? '' : '1/-1';
+  $('rNext').textContent = won && v.i < 2 ? `Subir a ${LV[l + 1].dif}` : won ? 'Ver ranking' : 'Intentarlo otra vez'; $('rAgain').hidden = !won; $('rMenu').style.gridColumn = won ? '' : '1/-1';
 }
-$('rNext').onclick = () => { if (R.won && R.l === 3) { tab = 3; from = 'res'; return go('rank') } start(R.won ? R.l + 1 : R.l) }; $('rAgain').onclick = () => start(R.l); $('rMenu').onclick = () => { snd('mover'); go('pick') };
+$('rNext').onclick = () => { if (R.won && LV[R.l].i === 2) { tab = R.l; from = 'res'; return go('rank') } start(R.won ? R.l + 1 : R.l) }; $('rAgain').onclick = () => start(R.l); $('rMenu').onclick = () => go('pick');
 
 /* ---- Ranking: tabla compartida; lo que no se pueda enviar queda en este dispositivo ---- */
 let db = null, tab = 1, mine = '', state = 'load'; const remote = {};
@@ -346,22 +441,26 @@ let local = (() => { try { const a = JSON.parse(localStorage.getItem('sf-ritmo-r
 const keep = () => { try { localStorage.setItem('sf-ritmo-recs', JSON.stringify(local)) } catch { } };
 const clean = t => String(t ?? '').toUpperCase().replace(/[^\p{L}]/gu, '').slice(0, 4), valid = x => x && Number.isFinite(x.sc) && x.sc > 0 && clean(x.n);
 const all = l => { const a = (remote[LV[l].map] || []), ids = new Set(a.map(x => x.id)); return [...a, ...local.filter(x => x.map === LV[l].map && !ids.has(x.id))].filter(valid).sort((a, b) => b.sc - a.sc || a.at - b.at) };
-$('tabs').innerHTML = [1, 2, 3].map(l => `<button data-l="${l}">Nivel ${l}</button>`).join(''); $('tabs').onclick = e => { const l = +e.target.dataset?.l; if (l) { tab = l; snd('mover'); rows() } };
+const tabs = () => { // una fila de canciones (solo si hay más de una) y otra de dificultades
+  const a = tab - LV[tab].i, bt = (l, t, on) => `<button data-l="${l}" aria-pressed="${on}">${t}</button>`, so = LS.filter(l => !LV[l].i);
+  $('songs').hidden = so.length < 2; $('songs').innerHTML = so.map(l => bt(l, LV[l].name, l === a)).join(''); $('tabs').innerHTML = [a, a + 1, a + 2].map(l => bt(l, LV[l].dif, l === tab)).join('');
+};
+$('songs').onclick = $('tabs').onclick = e => { const l = +e.target.dataset?.l; if (l) { tab = l; rows() } };
 function rows() {
-  $('tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.l === tab)); const a = all(tab), k = a.findIndex(x => x.id === mine), show = a.slice(0, 10).map((x, i) => [x, i]); if (k > 9) show.push([a[k], k]);
+  tabs(); const a = all(tab), k = a.findIndex(x => x.id === mine), show = a.slice(0, 10).map((x, i) => [x, i]); if (k > 9) show.push([a[k], k]);
   $('rows').replaceChildren(...show.map(([x, i]) => { const li = document.createElement('li'); if (x.id === mine) li.className = 'me'; for (const [t, c, v] of [['span', '', i + 1], ['b', '', clean(x.n)], ['b', 'p', num(x.sc)], ['small', '', Number.isFinite(x.ac) ? (x.ac / 10).toFixed(0) + '%' : '']]) { const e = document.createElement(t); e.className = c; e.textContent = v; li.append(e) } return li }));
-  $('rankN').textContent = state === 'off' ? 'No se pudo abrir el ranking compartido. Aquí están las puntuaciones de este dispositivo.' : a.length ? `${LV[tab].name}. El porcentaje es la precisión.` : state === 'load' ? 'Cargando el ranking…' : 'Aún no hay puntuaciones. Termina el nivel y firma la primera.';
+  $('rankN').textContent = state === 'off' ? 'No se pudo abrir el ranking compartido. Aquí están las puntuaciones de este dispositivo.' : a.length ? `${LV[tab].name}, ${LV[tab].dif.toLowerCase()}. El porcentaje es la precisión.` : state === 'load' ? 'Cargando el ranking…' : 'Aún no hay puntuaciones. Termina la canción y firma la primera.';
 }
 async function send(x) { if (!db) return false; try { await db.add(x); (remote[x.map] ??= []).some(y => y.id === x.id) || remote[x.map].push(x); local = local.filter(y => y.id !== x.id); keep(); return true } catch { return false } }
 $('ini').oninput = e => { const v = clean(e.target.value); if (!e.isComposing && e.target.value !== v) e.target.value = v; $('save').disabled = !v };
 $('sign').onsubmit = async e => {
   e.preventDefault(); const n = clean($('ini').value); if (!n || !R?.won || R.saved) return; R.saved = true; mem.ini = n; save(); const x = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), n, sc: R.sc, ac: R.ac, map: LV[R.l].map, at: Date.now() };
-  mine = x.id; tab = R.l; local.push(x); keep(); $('ini').blur(); $('sign').hidden = true; const t = `${n}, quedaste en el lugar ${all(tab).findIndex(y => y.id === x.id) + 1} del nivel ${tab}.`; $('note').textContent = t; tone(780, .15, .15, 'triangle', 1200);
+  mine = x.id; tab = R.l; local.push(x); keep(); $('ini').blur(); $('sign').hidden = true; const t = `${n}, quedaste en el lugar ${all(tab).findIndex(y => y.id === x.id) + 1} en ${LV[tab].dif}.`; $('note').textContent = t; tone(780, .15, .15, 'triangle', 1200);
   if (!await send(x) && mine === x.id) $('note').textContent = t + ' Se guardó solo en este dispositivo.'; rows();
 };
 async function connect() {
   const off = () => { if (state !== 'on') { state = 'off'; rows() } }, timer = setTimeout(off, 10000); try { db = await openRecords() } catch { } if (!db) { clearTimeout(timer); return off() }
-  for (const l of [1, 2, 3]) db.watch(LV[l].map, a => { remote[LV[l].map] = a; state = 'on'; clearTimeout(timer); rows() }, off);
+  for (const l of LS) db.watch(LV[l].map, a => { remote[LV[l].map] = a; state = 'on'; clearTimeout(timer); rows() }, off);
   for (const x of [...local]) if (valid(x) && !await send(x)) break; rows();
 }
 cards(); rows(); connect();

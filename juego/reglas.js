@@ -1,15 +1,23 @@
-// Niveles y puntos. No toca la pantalla: así se puede simular.
-// win: margen en segundos para Perfecto, Genial y Bien. ap: segundos que tarda la flor en bajar.
-// hurt: energía que quita un fallo. fev: carga para la Sinfonía. map identifica su ranking: no cambiarlo.
-const LV = [
-  { name: 'Ensayo' },
-  { map: 'parque-1', song: 'parque', st: 'parque', name: 'Parque del lago', dif: 'Fácil', ap: 1.75, win: [.07, .13, .18], hurt: 5, fev: 22, deep: '#0d2f5e', dance: { 6: 'ligero', 14: 'esp2' } },
-  { map: 'azotea-1', song: 'azotea', st: 'azotea', name: 'La azotea', dif: 'Normal', ap: 1.4, win: [.06, .11, .155], hurt: 5, fev: 40, deep: '#3a1238', dance: { 4: 'esp1', 8: 'victoria', 12: 'esp2' } },
-  { map: 'concierto-1', song: 'concierto', st: 'concierto', name: 'Concierto de hadas', dif: 'Difícil', ap: 1.1, win: [.055, .1, .14], hurt: 5, fev: 70, deep: '#1b0f4d', dance: { 2: 'fuerte', 4: 'esp2', 8: 'esp1', 10: 'victoria', 12: 'esp2' } }
+// Canciones, dificultades y puntos. No toca la pantalla: así se puede simular.
+// Para esconder una canción, agrégale "oculta: true". Ninguna debe durar más de 90 segundos.
+// vol: volumen para que suene parejo con las demás. lead: segundos antes de que empiece. final: ya trae su propio cierre, no se desvanece.
+const SONGS = [
+  { id: 'weareone', st: 'concierto', name: 'We Are One Tonight', deep: '#1b0f4d', dance: { 4: 'giro', 10: 'salto', 12: 'giro' }, vol: .35, lead: 2.2, final: true },
+  { id: 'rehearsal', st: 'azotea', name: 'Rehearsal Is Over', deep: '#3a1238', dance: { 2: 'giro', 8: 'salto', 14: 'giro' }, vol: .37, lead: 3, final: true },
+  { id: 'bloom', st: 'parque', name: 'Still in Bloom', deep: '#0d2f5e', dance: { 6: 'giro', 10: 'salto', 14: 'giro' }, vol: .39, lead: 3, final: true }
 ];
+// win: margen en segundos para Perfecto, Genial y Bien. ap: segundos que tarda la flor en bajar.
+// hurt: energía que quita un fallo. fev: aciertos perfectos para llenar la Sinfonía.
+const DIFS = [
+  { dk: 'facil', dif: 'Fácil', ap: 1.75, win: [.07, .13, .18], hurt: 4, fev: 28 },
+  { dk: 'normal', dif: 'Normal', ap: 1.4, win: [.06, .11, .155], hurt: 5, fev: 45 },
+  { dk: 'dificil', dif: 'Difícil', ap: 1.1, win: [.055, .1, .14], hurt: 5, fev: 70 }
+];
+// LV[0] es el ensayo; después, cada canción visible en sus tres dificultades. map identifica su ranking: no cambiarlo.
+const LV = [{ name: 'Ensayo' }, ...SONGS.filter(s => !s.oculta).flatMap(s => DIFS.map((d, i) => ({ ...s, ...d, i, song: s.id, map: s.id + '-' + d.dk })))];
 const PTS = [100, 70, 40], ACC = [1, .7, .4], FEVER = 32; // la Sinfonía dura 32 corcheas (4 compases)
 class Score {
-  constructor(lv) { this.lv = LV[lv]; this.sc = 0; this.combo = 0; this.max = 0; this.life = 100; this.q = [0, 0, 0, 0]; this.sum = 0; this.n = 0; this.fev = 0; this.until = -1 }
+  constructor(lv) { this.lv = LV[lv]; this.sc = 0; this.combo = 0; this.max = 0; this.life = 100; this.q = [0, 0, 0, 0]; this.sum = 0; this.n = 0; this.fev = 0; this.until = -1e9 }
   get mult() { const c = this.combo; return 1 + (c >= 10) + (c >= 30) + (c >= 60) }
   hot(s) { return s < this.until }
   add(p, s) { this.sc += p * this.mult * (this.hot(s) ? 2 : 1) }

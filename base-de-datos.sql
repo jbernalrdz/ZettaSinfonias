@@ -13,7 +13,16 @@ create table if not exists public.ritmo_records (
   constraint puntos_creibles check (sc > 0 and (
     (map = 'parque-1'    and sc <= 45000) or
     (map = 'azotea-1'    and sc <= 130000) or
-    (map = 'concierto-1' and sc <= 270000)))
+    (map = 'concierto-1' and sc <= 270000) or
+    (map = 'weareone-facil'   and sc <= 55000) or
+    (map = 'weareone-normal'  and sc <= 105000) or
+    (map = 'weareone-dificil' and sc <= 205000) or
+    (map = 'rehearsal-facil'   and sc <= 55000) or
+    (map = 'rehearsal-normal'  and sc <= 105000) or
+    (map = 'rehearsal-dificil' and sc <= 205000) or
+    (map = 'bloom-facil'   and sc <= 55000) or
+    (map = 'bloom-normal'  and sc <= 105000) or
+    (map = 'bloom-dificil' and sc <= 205000)))
 );
 create index if not exists ritmo_records_map_sc on public.ritmo_records (map, sc desc);
 create index if not exists ritmo_records_at on public.ritmo_records (at);

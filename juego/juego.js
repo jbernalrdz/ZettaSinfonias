@@ -355,7 +355,7 @@ function zetta(now, beat, hot) {
     const b = Math.max(0, beat), i = Math.floor(b / 2) * 2, m = (P.v.dance || {})[i % 16]; f = Math.floor(((beat % 2 + 2) % 2) * 4);
     if (hot) { a = 'sinfonia'; if (i / 2 % 2) f = f < 4 ? 0 : 7 } else if (P.l && P.S.life < 25) { a = 'derrota'; f = 1 + (f >> 2) } else if (P.l && m) a = m;
   }
-  const im = IMG[a]; if (!im) return; const h = Math.min(2.3, (G.yt - (P.l ? 62 : G.W < 700 ? 150 : 170)) / 200), k = Math.max(.8, h), b = calm ? 0 : Math.pow(1 - ((beat % 1) + 1) % 1, 3), sy = k * (1 - b * .025), sx = k * (1 + b * .02), y = G.yt + G.H * .025;
+  const im = IMG[a]; if (!im) return; const h = Math.min(2.3, (G.yt - (P.l ? 62 : 192)) / 200), k = Math.max(P.l ? .8 : .66, h), b = calm ? 0 : Math.pow(1 - ((beat % 1) + 1) % 1, 3), sy = k * (1 - b * .025), sx = k * (1 + b * .02), y = G.yt + G.H * .025;
   X.save(); X.translate(G.cx, y); X.scale(1, .26); let g = X.createRadialGradient(0, 0, 0, 0, 0, 95 * k); g.addColorStop(0, hot ? '#ffd35ccc' : '#2fe0d8aa'); g.addColorStop(1, '#2fe0d800'); X.fillStyle = g; X.beginPath(); X.arc(0, 0, 95 * k, 0, 7); X.fill(); X.restore();
   const q = .47; X.imageSmoothingQuality = 'high'; X.drawImage(im, f * 400, 0, 400, 450, G.cx - 200 * q * sx, y - 446 * q * sy, 400 * q * sx, 450 * q * sy);
 }

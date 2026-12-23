@@ -113,7 +113,7 @@ let cardsH = null;
 function cards() {
   const ok = LS.filter(l => mem.best[LV[l].map]).length; $('prog').textContent = ok ? `Llevas ${ok} de ${LS.length} niveles superados` : `${LS.length} niveles te esperan`; $('progB').style.setProperty('--v', ok / LS.length);
   // En cada botón: el récord de todos los jugadores y, debajo, el tuyo en este dispositivo
-  const h = LS.filter(l => !LV[l].i).map(a => { const v = LV[a]; return `<div class="lv" style="--c:${v.deep};background-image:url(img/st_${v.st}.webp)"><div class="tt"><h3>${v.name}</h3><button class="pv" data-p="${a}" aria-pressed="false" aria-label="Escuchar un avance de ${v.name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="p" d="M9 6.5v11l9-5.5z"/><path class="q" d="M8 7h3v10H8zM13 7h3v10h-3z"/></svg></button></div><div class="difs">${DIFS.map((_, i) => a + i).map(l => { const b = mem.best[LV[l].map], t = all(l)[0]; return `<button data-l="${l}" class="d${LV[l].i}"><span>${LV[l].dif}${LV[l].n ? ` <i>${LV[l].n} carriles</i>` : ''}</span><small><b>${t ? `${clean(t.n)} ${num(t.sc)}` : state === 'load' ? '…' : 'Sin récord'}</b></small><small>${b ? `Tú: ${num(b.sc)} ${String(b.rk).replace(/[^SABC]/g, '')}` : 'Sin jugar'}</small></button>` }).join('')}</div></div>` }).join('');
+  const h = LS.filter(l => !LV[l].i).map(a => { const v = LV[a]; return `<div class="lv" style="--c:${v.deep};background-image:url(img/st_${v.st}.webp)"><div class="tt"><h3>${v.name}</h3><button class="pv" data-p="${a}" aria-pressed="false" aria-label="Escuchar un avance de ${v.name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="p" d="M9 6.5v11l9-5.5z"/><path class="q" d="M8 7h3v10H8zM13 7h3v10h-3z"/></svg></button></div><div class="difs">${DIFS.map((_, i) => a + i).map(l => { const b = mem.best[LV[l].map], t = all(l)[0]; return `<button data-l="${l}" class="d${LV[l].i}">${LV[l].dif}<small>${t ? clean(t.n) : state === 'load' ? '…' : 'Sin'}</small><small>${t ? num(t.sc) : state === 'load' ? '' : 'récord'}</small><small>${b ? `Tú ${num(b.sc)}` : 'Sin jugar'}</small></button>` }).join('')}</div></div>` }).join('');
   if (h !== cardsH) { $('cards').innerHTML = cardsH = h; mark() } // solo si cambió, para no perder un toque
 }
 $('cards').onclick = e => { const q = e.target.closest('.pv'); if (q) return preview(+q.dataset.p); const b = e.target.closest('[data-l]'); if (b) { wake(); start(+b.dataset.l) } };
@@ -226,13 +226,15 @@ function mala() { // cinco fallos casi seguidos: abucheo, máximo uno cada 12 s.
 }
 const say = (k, d = 0) => P.pop = { k, t: performance.now(), late: k && k < 3 ? (d > 0 ? 'tarde' : 'pronto') : '' };
 const ci = l => P.n === 5 ? [0, 1, 4, 2, 3][l] : l; // color del carril: el quinto, verde, va al centro
-const boom = (l, k) => { P.fx.push({ l, k, t: performance.now() }); if (P.l && k < 2 && P.S.hot(slot())) spray(lx(l), G.yh, 5, 330, { up: 1.3, g: 700, s: 20, l: .55 }) };
+const boom = (l, k) => { P.fx.push({ l, k, t: performance.now() }); if (P.l && k < 2 && P.S.hot(slot())) fuente(l, 5, 330, { up: 1.3, g: 700, s: 20, l: .55 }) };
+// chispas a los lados del tablero, nunca sobre las notas
+const fuente = (l, n, v, o) => { const y = lerp(G.yt, G.yh, .12 + RND() * .4); spray(xe(l < P.n / 2 ? 0 : P.n, y) + (l < P.n / 2 ? -14 : 14), y, n, v, o) };
 function oops() { const n = performance.now(); if (n - (P.ow || 0) > 1600) { P.ow = n; act('tropiezo', .95) } }
 function sinfonia() {
   snd('fx_sinfonia', .75); { const id = P.id; setTimeout(() => P?.id === id && !P.over && voz('z_super', true), 320); setTimeout(() => after(() => { if (P?.id === id && !P.over) crowd('p_racha', .6) }), 420); }
   act('sinfonia', 1); const y = G.yt * .62; P.base = P.S.sc; P.flash = 1; P.won2 = 0; try { navigator.vibrate?.([60, 40, 120]) } catch { }
   if (!calm) {
-    ['#ffffff', '#ffd35c', '#2fe0d8', '#ff7ec0'].forEach((c, i) => ring(G.cx, y, Math.max(G.W, G.H) * .75, c, 1.1, i * .13)); for (let l = 0; l < P.n; l++) { ring(lx(l), G.yh, G.w * .3, COL[ci(l)], .7, l * .07, .42); spray(lx(l), G.yh, 12, 520, { up: .9, g: 620, s: 26, l: 1 }) }
+    ['#ffffff', '#ffd35c', '#2fe0d8', '#ff7ec0'].forEach((c, i) => ring(G.cx, y, Math.max(G.W, G.H) * .75, c, 1.1, i * .13)); for (let l = 0; l < P.n; l++) fuente(l, 12, 520, { up: .9, g: 620, s: 26, l: 1 })
     spray(G.cx, y, 90, Math.min(620, G.W * 1.1), { g: 190, s: 34, l: 1.6 }); [0, .3, .6, .9].forEach(t => { const id = P.id; setTimeout(() => P?.id === id && !P.paused && firework(), t * 1000) });
   }
   const d = document.createElement('div'); d.id = 'cut'; d.innerHTML = '<img src="img/cutin.webp" alt=""><b>¡Sinfonía celestial!<br>Puntos ×2</b>'; $('fxs').replaceChildren(d); setTimeout(() => d.remove(), calm ? 900 : 1250);
@@ -381,18 +383,20 @@ function zetta(now, beat, hot) {
   const q = .47; X.imageSmoothingQuality = 'high'; X.drawImage(im, f * 400, 0, 400, 450, G.cx - 200 * q * sx, y - 446 * q * sy, 400 * q * sx, 450 * q * sy);
 }
 function effects(dt, au, pul) {
-  const { W, H } = G; if (P.paused) dt = 0; X.globalCompositeOperation = 'lighter';
+  const { W, H } = G; if (P.paused) dt = 0; fuera(); X.globalCompositeOperation = 'lighter';
   P.rg = P.rg.filter(q => (q.t += dt) < q.l); for (const q of P.rg) { if (q.t < 0) continue; const u = q.t / q.l, r = q.r * (1 - (1 - u) ** 3); X.globalAlpha = (1 - u) * .8; X.strokeStyle = q.c; X.lineWidth = 2 + (1 - u) * 14; X.beginPath(); X.ellipse(q.x, q.y, r, r * q.flat, 0, 0, 7); X.stroke() }
   X.globalCompositeOperation = 'source-over';
   P.pt = P.pt.filter(q => (q.t += dt) < q.l); for (const q of P.pt) { q.vy += q.g * dt; q.vx *= 1 - dt * .9; q.x += q.vx * dt; q.y += q.vy * dt; q.a += q.w * dt; const u = q.t / q.l, k = q.s * (1 - u * .5) / 32, c = Math.cos(q.a) * k * G.z, n = Math.sin(q.a) * k * G.z; X.globalAlpha = Math.min(1, (1 - u) * 2) * (q.y > G.yt && FLOR.includes(q.im) ? .4 : 1); X.setTransform(c, n, -n, c, q.x * G.z, q.y * G.z); X.drawImage(q.im, -32, -32) }
   X.setTransform(G.z, 0, 0, G.z, 0, 0);
   if (au > 0) { X.globalAlpha = au * (.55 + pul * .35); X.drawImage(G.fr, 0, 0, W, H) }
-  if (P.flash > 0) { X.globalAlpha = P.flash * .7; X.fillStyle = '#fffbe6'; X.fillRect(0, 0, W, H); P.flash -= dt * 2.6 } X.globalAlpha = 1;
+  if (P.flash > 0) { X.globalAlpha = P.flash * .7; X.fillStyle = '#fffbe6'; X.fillRect(0, 0, W, H); P.flash -= dt * 2.6 } X.globalAlpha = 1; X.restore();
 }
+// deja dibujar en todos lados menos en el tablero y los botones
+function fuera() { const m = 5; X.save(); X.beginPath(); X.rect(0, 0, G.W, G.H); X.moveTo(xe(0, G.yt) - m, G.yt); X.lineTo(xe(P.n, G.yt) + m, G.yt); X.lineTo(xe(P.n, G.H) + m, G.H); X.lineTo(xe(0, G.H) - m, G.H); X.closePath(); X.clip('evenodd') }
 function draw(now, dt) {
   const { W, H, z, yt, yh } = G, s = slot(), beat = s / 2, hot = P.S.hot(s) && !P.lost, pul = calm ? .3 : Math.pow(1 - ((beat % 1) + 1) % 1, 2), ap = P.v.ap / mem.speed;
   X.setTransform(1, 0, 0, 1, 0, 0); X.globalAlpha = 1; X.drawImage(G.bg, 0, 0); X.setTransform(z, 0, 0, z, 0, 0);
-  if ((P.v.st === 'concierto' || hot) && !calm) { X.globalCompositeOperation = 'lighter'; for (let i = 0; i < 4; i++) { const a = Math.sin(beat * .39 + i * 1.7) * .5, x0 = W * (.14 + i * .24), L = yt * 1.25; const gr = X.createLinearGradient(0, 0, 0, L); gr.addColorStop(0, COL[i]); gr.addColorStop(.8, COL[i] + '00'); X.globalAlpha = .2 + pul * .2; X.fillStyle = gr; X.beginPath(); X.moveTo(x0, -10); X.lineTo(x0 + Math.sin(a - .09) * L, L); X.lineTo(x0 + Math.sin(a + .09) * L, L); X.fill() } X.globalCompositeOperation = 'source-over'; X.globalAlpha = 1 }
+  if ((P.v.st === 'concierto' || P.v.st === 'opera' || hot) && !calm) { X.globalCompositeOperation = 'lighter'; for (let i = 0; i < 4; i++) { const a = Math.sin(beat * .39 + i * 1.7) * .5, x0 = W * (.14 + i * .24), L = yt * 1.25; const gr = X.createLinearGradient(0, 0, 0, L); gr.addColorStop(0, COL[i]); gr.addColorStop(.8, COL[i] + '00'); X.globalAlpha = .2 + pul * .2; X.fillStyle = gr; X.beginPath(); X.moveTo(x0, -10); X.lineTo(x0 + Math.sin(a - .09) * L, L); X.lineTo(x0 + Math.sin(a + .09) * L, L); X.fill() } X.globalCompositeOperation = 'source-over'; X.globalAlpha = 1 }
   P.aura = Math.max(0, Math.min(1, (P.aura || 0) + (hot ? dt * 4 : -dt * 2.5))); const au = P.aura;
   if (au > 0) { // rayos que giran detrás de Zetta y resplandor al pulso
     const y = yt * .62, L = Math.hypot(W, H) * .6; X.save(); X.beginPath(); X.rect(0, 0, W, yt); X.clip(); X.globalCompositeOperation = 'lighter'; X.translate(G.cx, y);
@@ -406,7 +410,7 @@ function draw(now, dt) {
   let g = X.createLinearGradient(0, yt, 0, H); g.addColorStop(0, '#0b072400'); g.addColorStop(.12, '#0b0724b0'); g.addColorStop(1, '#0b0724e0'); X.fillStyle = g; quad(0, P.n, yt, H); X.fill();
   for (let l = 0; l < P.n; l++) { P.glow[l] = P.down[l] ? 1 : Math.max(0, P.glow[l] - dt * 5); if (P.glow[l] > 0) { g = X.createLinearGradient(0, yt, 0, yh); g.addColorStop(.25, COL[ci(l)] + '00'); g.addColorStop(1, COL[ci(l)] + '99'); X.globalAlpha = P.glow[l]; X.fillStyle = g; quad(l, l + 1, yt, H); X.fill(); X.globalAlpha = 1 } }
   if (au > 0) { // olas de color que bajan por los carriles, una por pulso
-    X.globalCompositeOperation = 'lighter'; const c0 = Math.floor(beat); for (let b = 0; b < 4; b++) { const f = (b + 1 - (beat - c0)) / 4, y1 = yOf(f), y2 = yOf(Math.max(0, f - .13)); X.globalAlpha = au * .26; X.fillStyle = COL[((c0 + b) % 4 + 4) % 4]; quad(0, P.n, y1, y2); X.fill() } X.globalCompositeOperation = 'source-over'; X.globalAlpha = 1;
+    X.globalCompositeOperation = 'lighter'; const c0 = Math.floor(beat); for (let b = 0; b < 4; b++) { const f = (b + 1 - (beat - c0)) / 4, y1 = yOf(f), y2 = yOf(Math.max(0, f - .13)); X.globalAlpha = au * .1; X.fillStyle = COL[((c0 + b) % 4 + 4) % 4]; quad(0, P.n, y1, y2); X.fill() } X.globalCompositeOperation = 'source-over'; X.globalAlpha = 1;
   }
   X.lineWidth = 1.5; for (let b = Math.ceil(s / 2); b < (s + ap / P.E) / 2; b++) { const y = yOf((slotT(b * 2) - P.clk) / ap); X.strokeStyle = b % 4 ? '#ffffff1c' : '#ffffff55'; X.beginPath(); X.moveTo(xe(0, y), y); X.lineTo(xe(P.n, y), y); X.stroke() }
   for (let e = 0; e <= P.n; e++) { const o = e % P.n === 0; X.strokeStyle = o ? (hot ? '#ffd35c' : '#2fe0d8') : '#ffffff30'; if (o && au > 0) { X.globalAlpha = au * .35; X.lineWidth = 16 + pul * 12; X.beginPath(); X.moveTo(xe(e, yt), yt); X.lineTo(xe(e, H), H); X.stroke(); X.globalAlpha = 1 } X.lineWidth = o ? 3 + pul * 2.5 : 1.5; X.beginPath(); X.moveTo(xe(e, yt), yt); X.lineTo(xe(e, H), H); X.stroke() }
@@ -419,19 +423,19 @@ function draw(now, dt) {
   X.textAlign = 'center'; X.textBaseline = 'middle'; const ym = lerp(yt, yh, .36), q = P.pop;
   if (P.l && P.S.combo > 4) { const u = q ? Math.min(1, (now - q.t) / 120) : 1; X.fillStyle = hot ? '#ffd35c' : '#fff'; X.globalAlpha = .8; X.font = `italic 800 ${Math.round((q?.big ? 92 : 66) * (1.15 - .15 * u))}px "Barlow Condensed",sans-serif`; X.strokeStyle = '#160f3a'; X.lineWidth = 6; X.lineJoin = 'round'; X.strokeText(P.S.combo, G.cx, ym); X.fillText(P.S.combo, G.cx, ym); X.globalAlpha = 1 }
   if (q && now - q.t < 520) { const u = (now - q.t) / 520; X.globalAlpha = u > .6 ? (1 - u) / .4 : 1; X.font = `italic 800 ${34 + (1 - Math.min(1, u * 6)) * 14}px "Barlow Condensed",sans-serif`; X.lineWidth = 6; X.lineJoin = 'round'; X.strokeStyle = '#160f3a'; X.fillStyle = ['#ffd35c', '#2fe0d8', '#e3d8ff', '#ff6f8a'][q.k]; X.strokeText(WORD[q.k], G.cx, ym + 52); X.fillText(WORD[q.k], G.cx, ym + 52); if (q.late) { X.font = '600 17px Barlow,sans-serif'; X.lineWidth = 4; X.strokeText(q.late, G.cx, ym + 78); X.fillStyle = '#fff'; X.fillText(q.late, G.cx, ym + 78) } X.globalAlpha = 1 }
+  // destellos
+  const fx = IMG.fx; P.fx = P.fx.filter(f => now - f.t < 260); for (const f of P.fx) { const u = (now - f.t) / 260, r = cw * [1.55, 1.25, .85][f.k] * (hot ? .75 : 1); if (fx) X.drawImage(fx, Math.floor(u * 4) * 192, 0, 192, 192, lx(f.l) - r / 2, yh - r * .62, r, r); if (hot && f.k < 2) { const h = (yh - yt) * .3 * (1 - u * .5), g = X.createLinearGradient(0, yh, 0, yh - h); g.addColorStop(0, '#fff6d0'); g.addColorStop(.3, COL[ci(f.l)]); g.addColorStop(1, COL[ci(f.l)] + '00'); X.globalCompositeOperation = 'lighter'; X.globalAlpha = (1 - u) * .35; X.fillStyle = g; quad(f.l + .12, f.l + .88, yh - h, yh); X.fill(); X.globalCompositeOperation = 'source-over'; X.globalAlpha = 1 } }
   // cintas largas, uniones y flores, de atrás hacia adelante
   const vis = []; for (const n of P.notes) { if (n.t - P.clk > ap) break; if (n.st === 1 || (n.st === 3 && P.clk - n.t > .5) || n.te < P.clk - .5) continue; vis.push(n) }
   for (const n of vis) if (n.d) { const y1 = yOf(Math.min(1, (n.te - P.clk) / ap)), y2 = n.st === 2 ? yh : Math.min(H, yOf((n.t - P.clk) / ap)); if (y2 <= y1) continue; X.globalAlpha = n.st === 3 ? .25 : n.st === 2 ? .95 : .7; X.fillStyle = COL[ci(n.l)]; quad(n.l + .27, n.l + .73, y1, y2); X.fill(); X.fillStyle = '#ffffffb0'; quad(n.l + .44, n.l + .56, y1, y2); X.fill(); X.globalAlpha = 1 }
   for (let i = vis.length - 1; i >= 0; i--) {
     const n = vis[i], d = (n.t - P.clk) / ap, y = n.st === 2 ? yh : yOf(d), k = sc(y), w = cw * 1.06 * k, x = xe(n.l + .5, y); X.globalAlpha = n.st === 3 ? Math.max(0, .5 - (P.clk - n.t)) : Math.min(1, (1 - d) * 7);
     const m = vis[i - 1]; if (m && m.s === n.s && !m.st && !n.st) { X.strokeStyle = '#fff'; X.lineWidth = 5 * k; X.beginPath(); X.moveTo(x, y); X.lineTo(xe(m.l + .5, y), y); X.stroke() }
-    if (hot && !n.st) { const q = w * (.72 + pul * .12), al = X.globalAlpha; X.globalAlpha = al * .75; X.drawImage(GLOW[3], x - q, y - q * .55, q * 2, q * 1.1); X.globalAlpha = al }
+    if (hot && !n.st) { const q = w * (.72 + pul * .12), al = X.globalAlpha; X.globalAlpha = al * .4; X.drawImage(GLOW[3], x - q, y - q * .55, q * 2, q * 1.1); X.globalAlpha = al }
     X.drawImage(NOTE[ci(n.l)], x - w / 2, y - w * .26, w, w / 2); X.globalAlpha = 1; if (n.st === 2 && !calm && Math.random() < .3) boom(n.l, 2);
   }
-  // destellos
-  const fx = IMG.fx; P.fx = P.fx.filter(f => now - f.t < 260); for (const f of P.fx) { const u = (now - f.t) / 260, r = cw * [1.55, 1.25, .85][f.k]; if (fx) X.drawImage(fx, Math.floor(u * 4) * 192, 0, 192, 192, lx(f.l) - r / 2, yh - r * .62, r, r); if (hot && f.k < 2) { const h = (yh - yt) * .75 * (1 - u * .5), g = X.createLinearGradient(0, yh, 0, yh - h); g.addColorStop(0, '#fff6d0'); g.addColorStop(.3, COL[ci(f.l)]); g.addColorStop(1, COL[ci(f.l)] + '00'); X.globalCompositeOperation = 'lighter'; X.globalAlpha = (1 - u) * .55; X.fillStyle = g; quad(f.l + .12, f.l + .88, yh - h, yh); X.fill(); X.globalCompositeOperation = 'source-over'; X.globalAlpha = 1 } }
   effects(dt, au, pul);
-  for (const p of petals) { p.y += p.v * dt * (hot ? 3 : 1); p.x += Math.sin(now / 1400 + p.a) * .0005; p.a += dt; if (p.y > 1.02) { p.y = -.03; p.x = Math.random() } X.save(); X.translate(p.x * W, p.y * yh); X.rotate(p.a); X.scale(p.s, p.s * (.5 + .5 * Math.abs(Math.sin(p.a * 1.3)))); X.globalAlpha = .75; X.drawImage(PETAL, -12, -8); X.restore() }
+  fuera(); for (const p of petals) { p.y += p.v * dt * (hot ? 3 : 1); p.x += Math.sin(now / 1400 + p.a) * .0005; p.a += dt; if (p.y > 1.02) { p.y = -.03; p.x = Math.random() } X.save(); X.translate(p.x * W, p.y * yh); X.rotate(p.a); X.scale(p.s, p.s * (.5 + .5 * Math.abs(Math.sin(p.a * 1.3)))); X.globalAlpha = .75; X.drawImage(PETAL, -12, -8); X.restore() } X.restore();
   $('fev').lastElementChild.style.setProperty('--v', hot ? (P.S.until - s) / FEVER : P.S.fev); if (P.l) $('bar').style.setProperty('--v', Math.max(0, Math.min(1, s / P.C.end)));
   if (hot !== P.wasHot) { P.wasHot = hot; if (P.l) { $('play').classList.toggle('hot', hot); hud(); if (!hot && P.base != null && !P.over) sinfoniaFin() } }
 }

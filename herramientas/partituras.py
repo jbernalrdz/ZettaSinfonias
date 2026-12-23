@@ -1,39 +1,62 @@
 # Genera juego/partituras.js a partir de los golpes de cada canción. Uso, desde la carpeta del proyecto:
 #   python3 herramientas/partituras.py      (necesita ffmpeg, numpy y scipy)
 # Para agregar una canción: pon juego/snd/m_NOMBRE.mp3, súmala a CANCIONES y a SONGS en juego/reglas.js.
-# Ninguna canción puede pasar de 90 segundos: "fin" la corta y el juego baja el volumen al final.
+# Ninguna canción puede pasar de 90 segundos, salvo las de LARGAS: "fin" la corta y el juego baja el volumen al final.
 import numpy as np,subprocess,json,random
 from scipy.signal import stft,butter,sosfilt
 def load(n):
     p=subprocess.run(['ffmpeg','-v','error','-i',f'juego/snd/m_{n}.mp3','-ac','1','-ar','44100','-f','f32le','-'],capture_output=True).stdout
     return np.frombuffer(p,np.float32)
 sr=44100
-MAX=90
+MAX=90;LARGAS={'rondo':135} # las canciones de LARGAS tienen permiso para pasar del límite
 # nombre, BPM, segundo aproximado del primer pulso, corcheas para repartir la intensidad, corchea donde termina
 # (el acorde final cae 4 corcheas antes), y si las notas siguen la fuerza de cada sección (con dieciseisavos en difícil)
-CANCIONES=[('weareone',120,.024,324,324,True),('rehearsal',120,.024,324,322,True),('bloom',150,.022,396,396,True)]
+CANCIONES=[('weareone',120,.024,324,324,True),('rehearsal',120,.024,324,322,True),('bloom',150,.022,396,396,True),('rondo',132,.254,570,570,True)]
 DIFS=[('facil',1.35),('normal',2.45),('dificil',3.75)] # notas por segundo buscadas
 intro=8;out=[]
-def experto(off,E,total,cut,S,bruto,pit,st,T,rng):
+def marcha():
+    """Notas de la Marcha Turca donde la canción toca la melodía de Mozart: intro y solo. (dieciseisavo, tono)"""
+    N=dict(zip('CDEFGAB',(0,2,4,5,7,9,11)))
+    def lee(t,s):
+        o=[]
+        for w in s.split():
+            m,_,d=w.partition(':');d=int(d or 1)
+            if m!='r': o.append((t,12*int(m[-1])+N[m[0]]+('#' in m)))
+            t+=d
+        return o
+    fin='B5:2 A5:2 G5:2 A5:2 B5:2 A5:2 G5:2 A5:2 B5:2 A5:2 G5:2 F#5:2 E5:4'
+    A=lee(-4,'B4 A4 G#4 A4 C5:2 r:2 D5 C5 B4 C5 E5:2 r:2 F5 E5 D#5 E5 B5 A5 G#5 A5 B5 A5 G#5 A5 C6:4 A5:2 C6:2 '+fin)
+    C=lee(-4,'A5:2 B5:2 C#6:4 A5:2 B5:2 C#6:2 B5:2 A5:2 G#5:2 F#5:2 G#5:2 A5:2 B5:2 G#5:2 E5:2 A5:2 B5:2 C#6:4 A5:2 B5:2 C#6:2 B5:2 A5:2 G#5:2 F#5:2 B5:2 G#5:2 E5:2 A5:4')
+    return [[(64+t,p) for t,p in A],[(704+t,p) for t,p in A]+[(768+t,p) for t,p in C]]
+def experto(off,E,total,cut,S,bruto,pit,st,T,rng,maestro=False,temas=()):
     """Cinco carriles para dos manos: 0, 1 y centro a la izquierda; centro, 3 y 4 a la derecha.
     Trabaja en medias corcheas (g). Una misma mano nunca repite antes de una corchea completa."""
     med=np.array([st[(T>off+(s+.5)*E-.025)&(T<off+(s+.5)*E+.025)].max() for s in range(total)]);rapida=E<.22
     fin=cut-4;ev={};holds={}
     for b in range(intro//8,(fin+7)//8):
         a=b*8;q=b/(fin/8);en=float(np.clip(bruto[a:a+8].mean()/bruto[8:].mean(),.75,1.25));cierre=b%8==7
-        sl=[s for s in range(a,min(a+8,fin-1))];n8=min(8,round(8*min(1,en*(.74 if cierre else 1)+.02)))
+        sl=[s for s in range(a,min(a+8,fin-1))];n8=min(8,round(8*min(1,en*(.74 if cierre else 1)+.02))) if not maestro else 7 if cierre else 8
         for s in sorted(sl,key=lambda s:-(S[s]+(.9 if s%2==0 else 0)))[:n8]: ev[2*s]=1
-        largo=(b%4==2) and not cierre and a+4<fin-2
+        largo=(b%4==2) and not cierre and a+4<fin-2 and not (maestro and b%8==2)
         if largo and 2*a in ev: holds[2*a]=8
         mx=(1 if rapida else 2)+(en>1)+(q>.6 and not rapida)-2*cierre
-        op=sorted([s for s in sl if 2*s in ev and 2*s+2 in ev and not (largo and s<a+5)],key=lambda s:-med[s]);k=0
+        if maestro: mx=(4 if rapida else 6)+(en>1)+(q>.5)-2*cierre
+        fijas=sorted([s for s in sl if s%2==0 and 2*s in ev and not (largo and s<a+5)],key=lambda s:-S[s])[:1+(q>.5)+rapida] if maestro else []
+        op=sorted([s for s in sl if s not in fijas and s+1 not in fijas and 2*s in ev and 2*s+2 in ev and not (largo and s<a+5)],key=lambda s:-med[s]);k=0
         for s in op:
             if k<mx: ev[2*s+1]=1;k+=1
         k=0
         for s in sorted([s for s in sl if s%2==0 and 2*s in ev],key=lambda s:-S[s]):
-            if k<2+(q>.65) and S[s]>.1 and 2*s-1 not in ev and 2*s+1 not in ev and not (largo and s<a+5): ev[2*s]=2;k+=1
+            if k<2+(q>.65)+2*maestro and S[s]>(-.4 if maestro else .1) and 2*s-1 not in ev and 2*s+1 not in ev and not (largo and s<a+5): ev[2*s]=2;k+=1
+    tonos={}
+    for tema in temas: # aquí las flores son la melodía, nota por nota
+        a,z=tema[0][0],tema[-1][0]
+        for g in [g for g in ev if a-1<=g<=z+1]: ev.pop(g);holds.pop(g,None)
+        for i,(g,p) in enumerate(tema):
+            solo=(i==0 or g-tema[i-1][0]>1) and (i+1==len(tema) or tema[i+1][0]-g>1)
+            ev[g]=2 if solo and (g%16==0 or maestro and g%8==0) else 1;tonos[g]=p
     notas=[];lt=[-9,-9];bu=[-9,-9];ll=[-1]*5;ult=1;prev=[None,None];rep=[0,0];uso=[0]*5;manos=[[0,1,2],[4,3,2]]
-    gs=sorted(ev);tono=[pit[g//2] for g in gs]
+    gs=sorted(ev);tono=[tonos.get(g,pit[g//2]) for g in gs]
     def carril(h,g,alto,otro=None):
         best=None
         for c in manos[h]:
@@ -63,7 +86,7 @@ def experto(off,E,total,cut,S,bruto,pit,st,T,rng):
     notas=[z for z in notas if z[0]+z[2]<fin-.9]+[[fin,0,0],[fin,4,0]]
     return sorted(notas)
 for (n,bpm,off0,total,cut,vivo),(li,(dif,nps)) in [(c,d) for c in CANCIONES for d in enumerate(DIFS)]:
-    assert cut*30/bpm+1.2<=MAX,(n,'pasa de 90 segundos')
+    assert cut*30/bpm+1.2<=LARGAS.get(n,MAX),(n,'pasa del límite')
     x=load(n);B=60/bpm;E=B/2
     # desfase fino: ataque medio de los golpes a 1 ms
     env=np.abs(sosfilt(butter(2,3000,'hp',fs=sr,output='sos'),x));m=44;e=env[:len(env)//m*m].reshape(-1,m).mean(1);te=np.arange(len(e))*m/sr
@@ -148,8 +171,9 @@ for (n,bpm,off0,total,cut,vivo),(li,(dif,nps)) in [(c,d) for c in CANCIONES for 
     print('  min misma pista (corcheas):',min(v[0]-u[0]-u[2] for q in range(4) for a in [[z for z in cl if z[1]==q]] for u,v in zip(a,a[1:])))
     out.append(dict(map=f'{n}-{dif}',off=round(off,3),bpm=bpm,end=total,notes=cl))
     if li==2:
-        ex=experto(off,E,len(S),cut,S,bruto,pit,st,T,random.Random(41));out.append(dict(map=f'{n}-experto',off=round(off,3),bpm=bpm,end=total,notes=ex))
-        print(n,'experto notas',len(ex),'nps',round(len(ex)/(cut*E),2),'carriles',[sum(z[1]==q for z in ex) for q in range(5)],'largas',sum(z[2]>0 for z in ex),'dobles',len(ex)-len({z[0] for z in ex}),'rápidas',sum(z[0]%1>0 for z in ex))
+        for nivel in ('experto','maestro'):
+          ex=experto(off,E,len(S),cut,S,bruto,pit,st,T,random.Random(41 if nivel=='experto' else 77),nivel=='maestro',marcha() if n=='rondo' else ());out.append(dict(map=f'{n}-{nivel}',off=round(off,3),bpm=bpm,end=total,notes=ex))
+          print(n,nivel,'notas',len(ex),'nps',round(len(ex)/(cut*E),2),'carriles',[sum(z[1]==q for z in ex) for q in range(5)],'largas',sum(z[2]>0 for z in ex),'dobles',len(ex)-len({z[0] for z in ex}),'rápidas',sum(z[0]%1>0 for z in ex))
 js="// Partituras generadas a partir de los golpes de cada canción (herramientas/partituras.py).\n// off: segundo del primer pulso. end: duración en corcheas. Cada nota: [corchea, carril de izquierda a derecha, duración en corcheas].\nconst CHARTS = {\n"
 for o in out: js+="  '%s': { off: %s, bpm: %d, end: %d, notes: %s },\n"%(o['map'],o['off'],o['bpm'],o['end'],json.dumps(o['notes'],separators=(',',':')))
 open('juego/partituras.js','w').write(js+"};\n")

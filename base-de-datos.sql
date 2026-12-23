@@ -14,10 +14,11 @@ create table if not exists public.ritmo_records (
     (map = 'parque-1'    and sc <= 45000) or
     (map = 'azotea-1'    and sc <= 130000) or
     (map = 'concierto-1' and sc <= 270000) or
-    (map ~ '^[a-z]{2,20}-facil$'   and sc <= 60000) or
-    (map ~ '^[a-z]{2,20}-normal$'  and sc <= 120000) or
-    (map ~ '^[a-z]{2,20}-dificil$' and sc <= 230000) or
-    (map ~ '^[a-z]{2,20}-experto$' and sc <= 420000)))
+    (map ~ '^[a-z]{2,20}-facil$'   and sc <= 90000) or
+    (map ~ '^[a-z]{2,20}-normal$'  and sc <= 170000) or
+    (map ~ '^[a-z]{2,20}-dificil$' and sc <= 320000) or
+    (map ~ '^[a-z]{2,20}-experto$' and sc <= 420000) or
+    (map ~ '^[a-z]{2,20}-maestro$' and sc <= 550000)))
 );
 create index if not exists ritmo_records_map_sc on public.ritmo_records (map, sc desc);
 create index if not exists ritmo_records_at on public.ritmo_records (at);

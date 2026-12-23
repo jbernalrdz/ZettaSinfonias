@@ -65,7 +65,8 @@ button.go{background:var(--teal);color:#0b2440}button:disabled{opacity:.45;curso
 #cards{max-width:640px;margin:auto;display:grid;gap:14px}
 .lv{position:relative;padding:14px 16px 14px;min-height:clamp(152px,21vh,300px);display:flex;flex-direction:column;justify-content:flex-end;border-radius:18px;overflow:hidden;background:var(--c) 50% 0/cover}
 .lv::before{content:"";position:absolute;inset:0;background:linear-gradient(#0000 25%,var(--c) 88%)}
-.lv>*{position:relative}.lv h3{font-size:clamp(34px,10vw,54px);text-shadow:0 3px 0 #0b0724}.tt{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}.lv p{font-weight:600;text-shadow:0 1px 4px #0b0724}
+.lv>*{position:relative}.lv h3{font-size:clamp(32px,9.2vw,54px);text-shadow:0 3px 0 #0b0724}.tt{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.pv{flex:none;width:46px;height:46px;min-height:0;padding:4px;border-radius:50%;background:conic-gradient(var(--gold) calc(var(--v,0)*360deg),#ffffff73 0)}.pv svg{display:block;width:100%;height:100%;border-radius:50%;background:#160f3a;fill:#fff}.pv .q,.pv.on .p{display:none}.pv.on .q{display:inline}.pv.on{box-shadow:0 0 14px var(--gold)}.pv.on svg{fill:var(--gold)}
 .difs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.difs button{padding:9px 2px 8px;font-size:25px;color:#160f3a}.difs small{display:block;margin-top:2px;white-space:nowrap;font:600 14px/1.2 Barlow,sans-serif}.d0{background:#2fe0d8}.d1{background:#ffd35c}.d2{background:#ff7ec0}
 #pick{background:var(--ink);isolation:isolate}
 .show{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:linear-gradient(#160f3a55,#2a1470b0 45%,#160f3ae6),url(img/st_concierto.webp) 50% 0/cover}

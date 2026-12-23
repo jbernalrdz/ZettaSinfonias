@@ -66,7 +66,7 @@ function tone(f, t, v, type = 'sine', to = f) {
 const LOOPS = { m_menu: [.1, 57.7, .25], p_ambiente: [.3, 9.3, .3] };
 async function theme(on) {
   if (!on) { if (menu) { const m = menu; menu = null; m.off = true; for (const [s, g] of m.l) { g.gain.setTargetAtTime(0, ac.currentTime, .12); s.stop(ac.currentTime + .7) } } return }
-  if (!ac || menu) return; const me = menu = { l: [], off: false };
+  if (!ac || menu || pv) return; const me = menu = { l: [], off: false };
   for (const n in LOOPS) sound(n).then(b => { if (!b || me.off) return; const [a, z, v] = LOOPS[n], s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime; s.buffer = b; s.loop = true; s.loopStart = a; s.loopEnd = z; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .6); s.connect(g).connect(n[0] === 'm' ? gM : gF); s.start(); me.l.push([s, g]) });
 }
 let songBuf = null, songId = '';
@@ -103,21 +103,20 @@ function firework() { const x = G.W * (RND() < .5 ? .05 + RND() * .27 : .68 + RN
 /* ---- Pantallas ---- */
 let scr = 'title', from = 'title';
 function go(s) {
-  const was = scr; if (ac && (was === 'res' || (was === 'play' && s !== 'res'))) hush(); scr = s; for (const k of ['title', 'pick', 'play', 'res', 'rank']) $(k).hidden = k !== s;
+  const was = scr; if (ac && (was === 'res' || (was === 'play' && s !== 'res'))) hush(); scr = s; stopPv(s === 'play'); for (const k of ['title', 'pick', 'play', 'res', 'rank']) $(k).hidden = k !== s;
   if (s !== 'play') { stopSong(); P = null; ac?.resume(); theme(true); $(s).scrollTop = 0 } else theme(false);
   if (s === 'pick') cards(); if (s === 'rank') rows();
 }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
 const LS = LV.map((_, l) => l).slice(1); // índices de niveles jugables
-const len = l => { const c = CHARTS[LV[l].map], s = Math.round(c.end * 30 / c.bpm); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}` };
-let cardsH = '';
+let cardsH = null;
 function cards() {
   const ok = LS.filter(l => mem.best[LV[l].map]).length; $('prog').textContent = ok ? `Llevas ${ok} de ${LS.length} niveles superados` : `${LS.length} niveles te esperan`; $('progB').style.setProperty('--v', ok / LS.length);
   // En cada botón: el récord de todos los jugadores y, debajo, el tuyo en este dispositivo
-  const h = LS.filter(l => !LV[l].i).map(a => { const v = LV[a]; return `<div class="lv" style="--c:${v.deep};background-image:url(img/st_${v.st}.webp)"><div class="tt"><h3>${v.name}</h3><p>${len(a)}</p></div><div class="difs">${[a, a + 1, a + 2].map(l => { const b = mem.best[LV[l].map], t = all(l)[0]; return `<button data-l="${l}" class="d${LV[l].i}">${LV[l].dif}<small><b>${t ? `${clean(t.n)} ${num(t.sc)}` : state === 'load' ? '…' : 'Sin récord'}</b></small><small>${b ? `Tú: ${num(b.sc)} ${String(b.rk).replace(/[^SABC]/g, '')}` : 'Sin jugar'}</small></button>` }).join('')}</div></div>` }).join('');
-  if (h !== cardsH) $('cards').innerHTML = cardsH = h; // solo si cambió, para no perder un toque
+  const h = LS.filter(l => !LV[l].i).map(a => { const v = LV[a]; return `<div class="lv" style="--c:${v.deep};background-image:url(img/st_${v.st}.webp)"><div class="tt"><h3>${v.name}</h3><button class="pv" data-p="${a}" aria-pressed="false" aria-label="Escuchar un avance de ${v.name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="p" d="M9 6.5v11l9-5.5z"/><path class="q" d="M8 7h3v10H8zM13 7h3v10h-3z"/></svg></button></div><div class="difs">${[a, a + 1, a + 2].map(l => { const b = mem.best[LV[l].map], t = all(l)[0]; return `<button data-l="${l}" class="d${LV[l].i}">${LV[l].dif}<small><b>${t ? `${clean(t.n)} ${num(t.sc)}` : state === 'load' ? '…' : 'Sin récord'}</b></small><small>${b ? `Tú: ${num(b.sc)} ${String(b.rk).replace(/[^SABC]/g, '')}` : 'Sin jugar'}</small></button>` }).join('')}</div></div>` }).join('');
+  if (h !== cardsH) { $('cards').innerHTML = cardsH = h; mark() } // solo si cambió, para no perder un toque
 }
-$('cards').onclick = e => { const b = e.target.closest('[data-l]'); if (b) { wake(); start(+b.dataset.l) } };
+$('cards').onclick = e => { const q = e.target.closest('.pv'); if (q) return preview(+q.dataset.p); const b = e.target.closest('[data-l]'); if (b) { wake(); start(+b.dataset.l) } };
 $('bPlay').onclick = () => { wake(); go('pick') };
 $('bTut').onclick = () => { wake(); start(0) };
 $('bRank').onclick = () => { wake(); from = 'title'; const u = LS.flatMap(l => all(l).map(x => [x.at, l])).sort((a, b) => b[0] - a[0])[0]; if (u) tab = u[1]; go('rank') }; // abre donde está la puntuación más reciente
@@ -127,7 +126,23 @@ if (!document.documentElement.requestFullscreen && !document.documentElement.web
 addEventListener('pointerdown', () => { const was = !!ac; wake(); if (scr !== 'play') theme(true) }, true);
 
 // Sonido de cada botón: volver, empezar una canción o tocar
-document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; ui(b.dataset.go || ['rkBack', 'rMenu', 'pEx', 'skip'].includes(b.id) ? 'ui_volver' : b.closest('.difs') || ['rNext', 'rAgain', 'pRe'].includes(b.id) ? 'ui_jugar' : 'ui_tocar') }, true);
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled || b.classList.contains('pv')) return; ui(b.dataset.go || ['rkBack', 'rMenu', 'pEx', 'skip'].includes(b.id) ? 'ui_volver' : b.closest('.difs') || ['rNext', 'rAgain', 'pRe'].includes(b.id) ? 'ui_jugar' : 'ui_tocar') }, true);
+
+/* ---- Avance: 20 segundos del coro antes de jugar ---- */
+let pv = null; // { a: nivel, s: fuente, t0: inicio, d: duración }
+function preview(a) {
+  const same = pv?.a === a; stopPv(!same); if (same) return; wake(); if (!ac) return;
+  theme(false); const me = pv = { a }; mark(); const v = LV[a], t = performance.now();
+  sound('v_' + v.song).then(b => {
+    if (pv !== me) return; if (!b) { delete SB['v_' + v.song]; return stopPv() }
+    const s = me.s = ac.createBufferSource(), g = me.g = ac.createGain(); s.buffer = b; g.gain.value = (v.vol ?? 1) * 1.45; s.connect(g).connect(gM); s.start(); me.t0 = ac.currentTime; me.d = b.duration; s.onended = () => { if (pv === me) stopPv() };
+  });
+}
+function stopPv(next) { // next: enseguida suena otro avance, así que la música del menú no vuelve todavía
+  const o = pv; if (!o) return; pv = null; if (o.s) try { o.g.gain.setTargetAtTime(0, ac.currentTime, .05); o.s.stop(ac.currentTime + .3) } catch { } mark(); if (!next && scr !== 'play') theme(true);
+}
+const mark = () => document.querySelectorAll('.pv').forEach(b => { const on = pv?.a === +b.dataset.p; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.style.setProperty('--v', on && pv.t0 ? Math.min(1, (ac.currentTime - pv.t0) / pv.d) : 0) });
+setInterval(() => pv?.t0 && mark(), 100);
 
 /* ---- Ajustes ---- */
 function opts() {

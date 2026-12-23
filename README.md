@@ -1,6 +1,6 @@
 # Zetta's Symphonies
 
-Juego de ritmo para el navegador con Zetta, de SoulFighter: un ensayo guiado y tres canciones («We Are One Tonight», «Rehearsal Is Over» y «Still in Bloom») en fácil, normal y difícil.
+Juego de ritmo para el navegador con Zetta, de SoulFighter: un ensayo guiado y tres canciones («We Are One Tonight», «Rehearsal Is Over» y «Still in Bloom») en fácil, normal, difícil y experto (este con cinco carriles).
 
 - `juego/`: la página que publica Netlify. Cada cambio en `main` se publica solo.
 - `juego/config.js`: dirección y clave pública de Supabase, las mismas de Buscaminas marino. Nunca pongas aquí la clave secreta.

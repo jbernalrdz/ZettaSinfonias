@@ -14,6 +14,54 @@ MAX=90
 CANCIONES=[('weareone',120,.024,324,324,True),('rehearsal',120,.024,324,322,True),('bloom',150,.022,396,396,True)]
 DIFS=[('facil',1.35),('normal',2.45),('dificil',3.75)] # notas por segundo buscadas
 intro=8;out=[]
+def experto(off,E,total,cut,S,bruto,pit,st,T,rng):
+    """Cinco carriles para dos manos: 0, 1 y centro a la izquierda; centro, 3 y 4 a la derecha.
+    Trabaja en medias corcheas (g). Una misma mano nunca repite antes de una corchea completa."""
+    med=np.array([st[(T>off+(s+.5)*E-.025)&(T<off+(s+.5)*E+.025)].max() for s in range(total)]);rapida=E<.22
+    fin=cut-4;ev={};holds={}
+    for b in range(intro//8,(fin+7)//8):
+        a=b*8;q=b/(fin/8);en=float(np.clip(bruto[a:a+8].mean()/bruto[8:].mean(),.75,1.25));cierre=b%8==7
+        sl=[s for s in range(a,min(a+8,fin-1))];n8=min(8,round(8*min(1,en*(.74 if cierre else 1)+.02)))
+        for s in sorted(sl,key=lambda s:-(S[s]+(.9 if s%2==0 else 0)))[:n8]: ev[2*s]=1
+        largo=(b%4==2) and not cierre and a+4<fin-2
+        if largo and 2*a in ev: holds[2*a]=8
+        mx=(1 if rapida else 2)+(en>1)+(q>.6 and not rapida)-2*cierre
+        op=sorted([s for s in sl if 2*s in ev and 2*s+2 in ev and not (largo and s<a+5)],key=lambda s:-med[s]);k=0
+        for s in op:
+            if k<mx: ev[2*s+1]=1;k+=1
+        k=0
+        for s in sorted([s for s in sl if s%2==0 and 2*s in ev],key=lambda s:-S[s]):
+            if k<2+(q>.65) and S[s]>.1 and 2*s-1 not in ev and 2*s+1 not in ev and not (largo and s<a+5): ev[2*s]=2;k+=1
+    notas=[];lt=[-9,-9];bu=[-9,-9];ll=[-1]*5;ult=1;prev=[None,None];rep=[0,0];uso=[0]*5;manos=[[0,1,2],[4,3,2]]
+    gs=sorted(ev);tono=[pit[g//2] for g in gs]
+    def carril(h,g,alto,otro=None):
+        best=None
+        for c in manos[h]:
+            if g-ll[c]<2 or c==otro: continue
+            p=abs(c/4-alto)*1.6+uso[c]*.16+(1.4 if c==prev[h] and rep[h]>=1 else .25 if c==prev[h] else 0)+rng.random()*.35
+            if best is None or p<best[0]: best=(p,c)
+        return best and best[1]
+    def pon(h,g,c,d=0):
+        notas.append([g/2 if g%2 else g//2,c,d]);rep[h]=rep[h]+1 if c==prev[h] else 0;prev[h]=c;lt[h]=g;ll[c]=g+2*d;bu[h]=g+2*d if d else -9
+        for i in range(5): uso[i]*=.9
+        uso[c]+=1
+    for ix,g in enumerate(gs):
+        ven=tono[max(0,ix-10):ix+11];alto=(sum(v<tono[ix] for v in ven)+.5*sum(v==tono[ix] for v in ven))/len(ven)
+        libre=[h for h in(0,1) if g-lt[h]>=2 and g>bu[h]+1]
+        if not libre: continue
+        if ev[g]==2 and len(libre)==2:
+            a=carril(0,g,.2);b2=carril(1,g,.8,a)
+            if a is not None and b2 is not None: pon(0,g,a);pon(1,g,b2);continue
+        h=1-ult if 1-ult in libre else libre[0]
+        if len(libre)==2 and abs(alto-.5)>.3 and g+1 not in ev: h=int(alto>.5)
+        c=carril(h,g,alto)
+        if c is None: continue
+        d=holds.get(g,0)//2
+        if d and c==2: c=0 if h==0 else 4
+        if d and g-ll[c]<2: d=0
+        pon(h,g,c,d);ult=h
+    notas=[z for z in notas if z[0]+z[2]<fin-.9]+[[fin,0,0],[fin,4,0]]
+    return sorted(notas)
 for (n,bpm,off0,total,cut,vivo),(li,(dif,nps)) in [(c,d) for c in CANCIONES for d in enumerate(DIFS)]:
     assert cut*30/bpm+1.2<=MAX,(n,'pasa de 90 segundos')
     x=load(n);B=60/bpm;E=B/2
@@ -99,6 +147,9 @@ for (n,bpm,off0,total,cut,vivo),(li,(dif,nps)) in [(c,d) for c in CANCIONES for 
         for u,v in zip(a,a[1:]): assert v[0]>u[0]+u[2],(u,v)
     print('  min misma pista (corcheas):',min(v[0]-u[0]-u[2] for q in range(4) for a in [[z for z in cl if z[1]==q]] for u,v in zip(a,a[1:])))
     out.append(dict(map=f'{n}-{dif}',off=round(off,3),bpm=bpm,end=total,notes=cl))
-js="// Partituras generadas a partir de los golpes de cada canción (herramientas/partituras.py).\n// off: segundo del primer pulso. end: duración en corcheas. Cada nota: [corchea, carril 0-3, duración en corcheas].\nconst CHARTS = {\n"
+    if li==2:
+        ex=experto(off,E,len(S),cut,S,bruto,pit,st,T,random.Random(41));out.append(dict(map=f'{n}-experto',off=round(off,3),bpm=bpm,end=total,notes=ex))
+        print(n,'experto notas',len(ex),'nps',round(len(ex)/(cut*E),2),'carriles',[sum(z[1]==q for z in ex) for q in range(5)],'largas',sum(z[2]>0 for z in ex),'dobles',len(ex)-len({z[0] for z in ex}),'rápidas',sum(z[0]%1>0 for z in ex))
+js="// Partituras generadas a partir de los golpes de cada canción (herramientas/partituras.py).\n// off: segundo del primer pulso. end: duración en corcheas. Cada nota: [corchea, carril de izquierda a derecha, duración en corcheas].\nconst CHARTS = {\n"
 for o in out: js+="  '%s': { off: %s, bpm: %d, end: %d, notes: %s },\n"%(o['map'],o['off'],o['bpm'],o['end'],json.dumps(o['notes'],separators=(',',':')))
 open('juego/partituras.js','w').write(js+"};\n")

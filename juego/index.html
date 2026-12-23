@@ -63,16 +63,17 @@ button.go{background:var(--teal);color:#0b2440}button:disabled{opacity:.45;curso
 
 <style>
 #cards{max-width:640px;margin:auto;display:grid;gap:14px}
-.lv{position:relative;padding:14px 16px 14px;min-height:clamp(176px,22.5vh,300px);display:flex;flex-direction:column;justify-content:flex-end;border-radius:18px;overflow:hidden;background:var(--c) 50% 0/cover}
+.lv{position:relative;padding:14px 16px 14px;min-height:clamp(152px,21vh,300px);display:flex;flex-direction:column;justify-content:flex-end;border-radius:18px;overflow:hidden;background:var(--c) 50% 0/cover}
 .lv::before{content:"";position:absolute;inset:0;background:linear-gradient(#0000 25%,var(--c) 88%)}
-.lv>*{position:relative}.lv h3{font-size:clamp(34px,10vw,54px);text-shadow:0 3px 0 #0b0724}.lv p{font-weight:600;margin:4px 0 10px}
-.difs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.difs button{padding:12px 4px 10px;font-size:25px;color:#160f3a}.difs small{display:block;margin-top:4px;font:600 14px/1.2 Barlow,sans-serif}.d0{background:#2fe0d8}.d1{background:#ffd35c}.d2{background:#ff7ec0}
+.lv>*{position:relative}.lv h3{font-size:clamp(34px,10vw,54px);text-shadow:0 3px 0 #0b0724}.tt{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}.lv p{font-weight:600;text-shadow:0 1px 4px #0b0724}
+.difs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.difs button{padding:9px 2px 8px;font-size:25px;color:#160f3a}.difs small{display:block;margin-top:2px;white-space:nowrap;font:600 14px/1.2 Barlow,sans-serif}.d0{background:#2fe0d8}.d1{background:#ffd35c}.d2{background:#ff7ec0}
 #pick{background:var(--ink);isolation:isolate}
 .show{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:linear-gradient(#160f3a55,#2a1470b0 45%,#160f3ae6),url(img/st_concierto.webp) 50% 0/cover}
 .show u{position:absolute;top:-12vh;width:26vw;min-width:120px;height:125vh;transform-origin:50% 0;background:linear-gradient(var(--c),#0000 78%);clip-path:polygon(46% 0,54% 0,100% 100%,0 100%);opacity:.32;mix-blend-mode:screen;animation:luz var(--t) ease-in-out infinite alternate}@keyframes luz{from{transform:rotate(-24deg)}to{transform:rotate(24deg)}}
 .eq{position:absolute;left:0;right:0;bottom:0;height:24vh;display:flex;gap:4px;align-items:flex-end;opacity:.5}.eq i{flex:1;height:calc(var(--h)*100%);border-radius:5px 5px 0 0;background:linear-gradient(#ff7ec0,#b79bff 45%,#2fe0d8);transform-origin:50% 100%;animation:eq .6s calc(var(--d)*-1s) ease-in-out infinite alternate}@keyframes eq{from{transform:scaleY(.18)}to{transform:none}}
 .show b{position:absolute;top:-30px;width:18px;height:12px;border-radius:100% 0;background:#fff;opacity:.8;scale:var(--s);animation:petalo var(--t) var(--e) linear infinite}@keyframes petalo{to{transform:translate(-90px,108vh) rotate(720deg)}}
-.hero{position:relative;max-width:640px;height:166px;margin:-4px auto 12px}.hero .ico{position:absolute;left:0;top:0;z-index:2}
+@media(max-height:780px) and (orientation:portrait){#pick{--hh:140px}#pick .dz{scale:.84;transform-origin:50% 100%}#pick .hero h2{bottom:34px;font-size:35px}#pick .hero .ico{width:42px;height:42px}#pick .hero p{bottom:12px}#cards{gap:10px}.lv{padding:10px 14px 12px}}
+.hero{position:relative;max-width:640px;height:var(--hh,166px);margin:-4px auto 12px}.hero .ico{position:absolute;left:0;top:0;z-index:2}
 .hero h2{position:absolute;z-index:2;left:0;bottom:44px;font-size:clamp(36px,10.8vw,54px);line-height:.88;text-shadow:0 3px 0 #0a5f86,0 0 18px #160f3a,0 0 18px #160f3a}.hero p{position:absolute;z-index:2;left:0;bottom:16px;font-weight:600;font-size:15px;text-shadow:0 1px 6px #160f3a}
 #progB{position:absolute;z-index:2;left:0;bottom:2px;width:190px;height:8px;border-radius:4px;background:#ffffff40;overflow:hidden}#progB::before{content:"";display:block;height:100%;background:linear-gradient(90deg,var(--teal),var(--gold));transform:translateX(calc(var(--v,0)*100% - 100%))}
 .dz{position:absolute;right:-20px;bottom:-6px;width:154px;height:173px;background:url(img/baile.webp) 0 0/800% 100%;animation:dz 1.2s steps(8) infinite;filter:drop-shadow(0 0 10px #2fe0d899)}@keyframes dz{to{background-position:-1232px 0}}

@@ -1,7 +1,7 @@
 {
 const $ = i => document.getElementById(i), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const touch = matchMedia('(pointer:coarse)').matches, KEYS = ['D', 'F', 'J', 'K'], COL = ['#2fe0d8', '#b79bff', '#ff7ec0', '#ffd35c'], WORD = ['¡Perfecto!', '¡Genial!', 'Bien', 'Fallo'];
-let mem = { vol: 80, fx: 70, keys: 1, speed: 1, off: 0, seen: false, best: {}, ini: '' };
+let mem = { vol: 80, fx: 70, keys: 1, speed: 1, off: 0, best: {}, ini: '' };
 try { mem = { ...mem, ...JSON.parse(localStorage.getItem('sf-ritmo') || '{}') } } catch { }
 mem.keys = +mem.keys; if (![0, 1, 2].includes(mem.keys)) mem.keys = 1;
 const save = () => { try { localStorage.setItem('sf-ritmo', JSON.stringify(mem)) } catch { } };
@@ -110,14 +110,18 @@ function go(s) {
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
 const LS = LV.map((_, l) => l).slice(1); // índices de niveles jugables
 const len = l => { const c = CHARTS[LV[l].map], s = Math.round(c.end * 30 / c.bpm); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}` };
+let cardsH = '';
 function cards() {
   const ok = LS.filter(l => mem.best[LV[l].map]).length; $('prog').textContent = ok ? `Llevas ${ok} de ${LS.length} niveles superados` : `${LS.length} niveles te esperan`; $('progB').style.setProperty('--v', ok / LS.length);
-  $('cards').innerHTML = LS.filter(l => !LV[l].i).map(a => { const v = LV[a]; return `<div class="lv" style="--c:${v.deep};background-image:url(img/st_${v.st}.webp)"><h3>${v.name}</h3><p>Dura ${len(a)}</p><div class="difs">${[a, a + 1, a + 2].map(l => { const b = mem.best[LV[l].map]; return `<button data-l="${l}" class="d${LV[l].i}">${LV[l].dif}<small>${b ? `${num(b.sc)} <b>${String(b.rk).replace(/[^SABC]/g, '')}</b>` : 'Sin jugar'}</small></button>` }).join('')}</div></div>` }).join('');
+  // En cada botón: el récord de todos los jugadores y, debajo, el tuyo en este dispositivo
+  const h = LS.filter(l => !LV[l].i).map(a => { const v = LV[a]; return `<div class="lv" style="--c:${v.deep};background-image:url(img/st_${v.st}.webp)"><div class="tt"><h3>${v.name}</h3><p>${len(a)}</p></div><div class="difs">${[a, a + 1, a + 2].map(l => { const b = mem.best[LV[l].map], t = all(l)[0]; return `<button data-l="${l}" class="d${LV[l].i}">${LV[l].dif}<small><b>${t ? `${clean(t.n)} ${num(t.sc)}` : state === 'load' ? '…' : 'Sin récord'}</b></small><small>${b ? `Tú: ${num(b.sc)} ${String(b.rk).replace(/[^SABC]/g, '')}` : 'Sin jugar'}</small></button>` }).join('')}</div></div>` }).join('');
+  if (h !== cardsH) $('cards').innerHTML = cardsH = h; // solo si cambió, para no perder un toque
 }
 $('cards').onclick = e => { const b = e.target.closest('[data-l]'); if (b) { wake(); start(+b.dataset.l) } };
-$('bPlay').onclick = () => { wake(); mem.seen ? go('pick') : start(0) };
+$('bPlay').onclick = () => { wake(); go('pick') };
 $('bTut').onclick = () => { wake(); start(0) };
-$('bRank').onclick = () => { wake(); from = 'title'; go('rank') }; $('rkBack').onclick = () => go(from);
+$('bRank').onclick = () => { wake(); from = 'title'; const u = LS.flatMap(l => all(l).map(x => [x.at, l])).sort((a, b) => b[0] - a[0])[0]; if (u) tab = u[1]; go('rank') }; // abre donde está la puntuación más reciente
+ $('rkBack').onclick = () => go(from);
 $('full').onclick = async () => { const d = document, r = d.documentElement; try { if (d.fullscreenElement || d.webkitFullscreenElement) await (d.exitFullscreen || d.webkitExitFullscreen).call(d); else await (r.requestFullscreen || r.webkitRequestFullscreen).call(r) } catch { $('full').hidden = true } };
 if (!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen) $('full').hidden = true;
 addEventListener('pointerdown', () => { const was = !!ac; wake(); if (scr !== 'play') theme(true) }, true);
@@ -260,7 +264,7 @@ function tut(k, msg) {
   $('next').hidden = !!T.notes; $('next').textContent = T.end ? '¡Al escenario!' : k ? 'Siguiente' : '¡Vamos!'; $('skip').hidden = k > 0; hud(true); if (T.glow) $(T.glow).classList.add('glow');
 }
 $('next').onclick = () => { if (P.T.end) tutEnd(); else tut(P.k + 1) }; $('skip').onclick = () => tutEnd();
-function tutEnd() { mem.seen = true; save(); run++; go('pick') }
+function tutEnd() { run++; go('pick') }
 function tutTick(dt) {
   const T = P.T; let hold = null; if (!T?.notes) { P.clk += dt; show($('hand'), false); return }
   P.clk += dt;
@@ -443,13 +447,13 @@ const clean = t => String(t ?? '').toUpperCase().replace(/[^\p{L}]/gu, '').slice
 const all = l => { const a = (remote[LV[l].map] || []), ids = new Set(a.map(x => x.id)); return [...a, ...local.filter(x => x.map === LV[l].map && !ids.has(x.id))].filter(valid).sort((a, b) => b.sc - a.sc || a.at - b.at) };
 const tabs = () => { // una fila de canciones (solo si hay más de una) y otra de dificultades
   const a = tab - LV[tab].i, bt = (l, t, on) => `<button data-l="${l}" aria-pressed="${on}">${t}</button>`, so = LS.filter(l => !LV[l].i);
-  $('songs').hidden = so.length < 2; $('songs').innerHTML = so.map(l => bt(l, LV[l].name, l === a)).join(''); $('tabs').innerHTML = [a, a + 1, a + 2].map(l => bt(l, LV[l].dif, l === tab)).join('');
+  $('songs').hidden = so.length < 2; $('songs').innerHTML = so.map(l => bt(l + LV[tab].i, LV[l].name, l === a)).join(''); $('tabs').innerHTML = [a, a + 1, a + 2].map(l => bt(l, LV[l].dif, l === tab)).join('');
 };
 $('songs').onclick = $('tabs').onclick = e => { const l = +e.target.dataset?.l; if (l) { tab = l; rows() } };
 function rows() {
   tabs(); const a = all(tab), k = a.findIndex(x => x.id === mine), show = a.slice(0, 10).map((x, i) => [x, i]); if (k > 9) show.push([a[k], k]);
   $('rows').replaceChildren(...show.map(([x, i]) => { const li = document.createElement('li'); if (x.id === mine) li.className = 'me'; for (const [t, c, v] of [['span', '', i + 1], ['b', '', clean(x.n)], ['b', 'p', num(x.sc)], ['small', '', Number.isFinite(x.ac) ? (x.ac / 10).toFixed(0) + '%' : '']]) { const e = document.createElement(t); e.className = c; e.textContent = v; li.append(e) } return li }));
-  $('rankN').textContent = state === 'off' ? 'No se pudo abrir el ranking compartido. Aquí están las puntuaciones de este dispositivo.' : a.length ? `${LV[tab].name}, ${LV[tab].dif.toLowerCase()}. El porcentaje es la precisión.` : state === 'load' ? 'Cargando el ranking…' : 'Aún no hay puntuaciones. Termina la canción y firma la primera.';
+  $('rankN').textContent = state === 'off' ? 'No se pudo abrir el ranking compartido. Aquí están las puntuaciones de este dispositivo.' : a.length ? `${LV[tab].name}, ${LV[tab].dif.toLowerCase()}. El porcentaje es la precisión.` : state === 'load' ? 'Cargando el ranking…' : `Nadie ha firmado aún ${LV[tab].name} en ${LV[tab].dif}. ¡Sé la primera persona!`;
 }
 async function send(x) { if (!db) return false; try { await db.add(x); (remote[x.map] ??= []).some(y => y.id === x.id) || remote[x.map].push(x); local = local.filter(y => y.id !== x.id); keep(); return true } catch { return false } }
 $('ini').oninput = e => { const v = clean(e.target.value); if (!e.isComposing && e.target.value !== v) e.target.value = v; $('save').disabled = !v };
@@ -459,9 +463,9 @@ $('sign').onsubmit = async e => {
   if (!await send(x) && mine === x.id) $('note').textContent = t + ' Se guardó solo en este dispositivo.'; rows();
 };
 async function connect() {
-  const off = () => { if (state !== 'on') { state = 'off'; rows() } }, timer = setTimeout(off, 10000); try { db = await openRecords() } catch { } if (!db) { clearTimeout(timer); return off() }
-  for (const l of LS) db.watch(LV[l].map, a => { remote[LV[l].map] = a; state = 'on'; clearTimeout(timer); rows() }, off);
-  for (const x of [...local]) if (valid(x) && !await send(x)) break; rows();
+  const see = () => { rows(); if (scr === 'pick') cards() }, off = () => { if (state !== 'on') { state = 'off'; see() } }, timer = setTimeout(off, 10000); try { db = await openRecords() } catch { } if (!db) { clearTimeout(timer); return off() }
+  for (const l of LS) db.watch(LV[l].map, a => { remote[LV[l].map] = a; state = 'on'; clearTimeout(timer); see() }, off);
+  for (const x of [...local]) if (valid(x)) await send(x); see();
 }
-cards(); rows(); connect();
+rows(); cards(); connect();
 }

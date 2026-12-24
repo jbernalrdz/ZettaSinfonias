@@ -262,7 +262,7 @@ function tick(ts) {
   if (P.over) { P.clk += dt * (P.lost ? .3 : 1); return dt }
   if (ac.state !== 'running') { if (ac.state === 'interrupted') pause(); return dt }
   const raw = ac.currentTime - P.t0 - lat() - mem.off / 1000; P.clk += dt; const e = raw - P.clk; P.clk = Math.abs(e) > .06 ? raw : P.clk + e * .1; // suaviza el reloj del audio
-  judge(); if (P.clk > slotT(P.C.end) + .4) finish(true); return dt;
+  judge(); if (!galaP && P.clk > slotT(P.C.end) * .75 && P.S.acc > .92 && !calm) trae(); if (P.clk > slotT(P.C.end) + .4) finish(true); return dt;
 }
 const at = ts => P.clk + Math.max(-.03, Math.min(.03, (ts - P.ts) / 1000 || 0)); // hora exacta del toque
 const slot = () => (P.clk - P.off) / P.E;
@@ -339,7 +339,17 @@ function lose() {
   const n = ac.currentTime; try { P.src.playbackRate.setValueAtTime(1, n); P.src.playbackRate.linearRampToValueAtTime(.2, n + 1.2); P.g.gain.cancelScheduledValues(n); P.g.gain.setValueAtTime(P.v.vol ?? 1, n); P.g.gain.linearRampToValueAtTime(0, n + 1.3) } catch { }
   setTimeout(() => P?.id === id && results(false), P.d3 && Z3.ok ? 4300 : 1900);
 }
-function finish() { if (P.over) return; P.over = true; const id = P.id; P.z = { a: 'salto', t: performance.now(), dur: 1000, lock: 1 }; hush(); crowd('p_ovacion', .75); vibra([40, 50, 40, 50, 130], 1); setTimeout(() => P?.id === id && results(true), 1700) }
+/* Video de gala: Zetta en concierto, solo al ganar con S. Se descarga cerca del final si la S va en camino; si no está listo o el equipo no lo deja, pasa directo a los resultados */
+let galaU = null, galaP = null;
+const trae = () => galaP ??= fetch(`vid/concierto${innerWidth > 1000 && !matchMedia('(pointer:coarse)').matches ? '_g' : ''}.mp4`).then(r => r.ok ? r.blob() : Promise.reject(Error(r.status))).then(b => { galaU = URL.createObjectURL(new Blob([b], { type: 'video/mp4' })) }).catch(() => { galaP = null });
+function gala(sigue) {
+  if (P.S.rank !== 'S' || calm || !galaU) return sigue();
+  const c = $('gala'), v = $('galaV'); let ya = false, t = 0; const fin = () => { if (ya) return; ya = true; clearTimeout(t); removeEventListener('keydown', tecla, true); c.onclick = v.onended = v.onerror = null; v.pause(); sigue(); c.hidden = true; if (P) P.gala = false };
+  const tecla = e => { if (e.key === 'Tab') return; e.preventDefault(); e.stopPropagation(); if (!e.repeat) fin() };
+  if (v.src !== galaU) v.src = galaU; try { v.currentTime = 0 } catch { } v.muted = true; v.onended = v.onerror = fin; t = setTimeout(fin, 1500);
+  v.play().then(() => { if (ya) return; clearTimeout(t); t = setTimeout(fin, 7000); c.hidden = false; P.gala = true; setTimeout(() => { if (!ya) { c.onclick = fin; addEventListener('keydown', tecla, true) } }, 450) }, fin); // los toques del final de la canción no lo saltan
+}
+function finish() { if (P.over) return; P.over = true; const id = P.id; P.z = { a: 'salto', t: performance.now(), dur: 1000, lock: 1 }; hush(); crowd('p_ovacion', .75); vibra([40, 50, 40, 50, 130], 1); setTimeout(() => P?.id === id && gala(() => P?.id === id && results(true)), P.S.rank === 'S' ? 1100 : 1700) }
 
 /* ---- Pausa ---- */
 function pause() { if (!P || !P.ready || P.paused || P.over) return; P.paused = true; vibra(0, 1); P.down.fill(0); run++; P.id = run; $('big').innerHTML = ''; ac?.suspend(); count ??= Object.assign(new Audio('snd/ui_cuenta.mp3'), { preload: 'auto' }); if (!$('pau').open) $('pau').showModal() }
@@ -602,7 +612,7 @@ function draw(now, dt) {
   if (hot !== P.wasHot) { P.wasHot = hot; if (P.l) { $('play').classList.toggle('hot', hot); hud(); if (!hot && P.base != null && !P.over) sinfoniaFin() } }
 }
 let fc = 0, ft = 0; function cuadros(now) { fc++; if (now - ft > 500) { const v = ft && now - ft < 1500 ? Math.round(fc * 1000 / (now - ft)) : 0; fc = 0; ft = now; if (v) $('fps').textContent = `${v} FPS${P.luz ? ', luces ' + LUZ.info().nivel : ''}` } }
-function loop(ts) { requestAnimationFrame(loop); if (scr === 'pick' || r3 && scr === 'res') menu3(performance.now()); if (scr !== 'play' || !P) return; if (!G.bg || !P.ready) { P.ts = ts; return } const dt = tick(ts); if (P) draw(performance.now(), dt) }
+function loop(ts) { requestAnimationFrame(loop); if (scr === 'pick' || r3 && scr === 'res') menu3(performance.now()); if (scr !== 'play' || !P || P.gala) return; if (!G.bg || !P.ready) { P.ts = ts; return } const dt = tick(ts); if (P) draw(performance.now(), dt) }
 requestAnimationFrame(loop);
 const ro = new ResizeObserver(() => layout()); ro.observe($('play'));
 

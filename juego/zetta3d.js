@@ -2,7 +2,9 @@
 // Archivos en z3/ (los hace herramientas-3d/exporta.py). Si algo falla, el juego sigue con la Zetta dibujada.
 const Z3 = (() => {
   const api = { ok: false, on: true }, CARA = { normal: 0, sonrisa: 1, feliz: 2, guino: 3, canta: 4, canta_o: 5, parpadeo: 6, triste: 7, llora: 8, llora2: 9 };
-  try { api.on = localStorage.getItem('sf-ritmo-z3') !== '0' } catch { }
+  /* Tres modos: 1 en 3D (la detallada, 40 mil triángulos; en equipos modestos usa sola la ligera), 2 siempre la ligera (10 mil), 0 dibujada */
+  api.modo = 1; try { const v = localStorage.getItem('sf-ritmo-z3'); api.modo = v === '0' ? 0 : v === '2' ? 2 : 1 } catch { } api.on = api.modo > 0;
+  const modesto = () => { try { return !!navigator.connection?.saveData || (navigator.deviceMemory || 8) < 4 || localStorage.getItem('sf-ritmo-grafn') === '4' } catch { return false } };
   // Coreografías: c = baile, n = pulsos que dura, t = segundo del baile donde empieza, bpm = ritmo original del baile, per = pulsos que tarda en repetirse
   const PASOS = { weareone: [{ c: 'sl', n: 12, t: .05, bpm: 98.5 }, { c: 'si', n: 16, t: 1.55, bpm: 132 }], rehearsal: [{ c: 'te', n: 16, t: .15, bpm: 100 }], bloom: [{ c: 'si', n: 16, t: 1.55, bpm: 132 }], rondo: [{ c: 'jz', n: 16, t: 0, bpm: 175.6, per: 8 }, { c: 'ch', n: 16, t: 0, bpm: 123 }, { c: 'jz', n: 16, t: 0, bpm: 175.6, per: 8 }, { c: 'ch', n: 16, t: 7.8, bpm: 123 }], menu: [{ c: 'sl', n: 12, t: .05, bpm: 98.5 }] }, JUEGA = ['weareone', 'rehearsal', 'bloom', 'rondo'], SUPER = { weareone: { c: 'te', n: 16, t: .15, bpm: 100 }, rehearsal: { c: 'sl', n: 12, t: .05, bpm: 98.5 }, bloom: { c: 'te', n: 20, t: .15, bpm: 125 }, rondo: { c: 'de', n: 16, t: .06, bpm: 118 } };
   const SOLO = { rondo: { a: 176, b: 208, c: 'gu', n: 16, t: 0, bpm: 120 }, weareone: { a: 96, b: 112, c: 'tc', n: 16, t: 0, bpm: 120 }, rehearsal: { a: 64, b: 96, c: 'mi', n: 16, t: 0, bpm: 120 }, bloom: { a: 96, b: 128, c: 'ci', n: 16, t: 0, bpm: 120 } }; // momento pico con objeto de neón (neon.js): del pulso a al b, también durante la Súper
@@ -14,12 +16,12 @@ const Z3 = (() => {
     rondo: '---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------AAAAOOOOAAAAOOAAAOOOAOOOOOAAAAOAAAAAAAAOOOAOOOOOOOOAAAAAAAAAAOOOOAOOO-OAAOOOAAAOOOOOAAOAOOOOOAAO--OAAO--OAAAAOOAOOOOAAAAAAOOAAAAAAAOOOOOOOOOOAAAAOOAO-OOOAAOAAOAOAAAAOOOAAAOAAAAO-OAOOOOAAAAAAO----AAAAAOAAAAAOAAA--OAAOOOAAAAOOOOOOOAAAAO-OOOOAAAAAAAOO-OOOAAAAAAAAOOOOAAOOOAAAAAAAAO--OAAAAAAAOOOOOOOOOOAAAAAAOOAAOOOOOOOAAOOOAAAOOOAAAAOAAAOOOAAOOAAOOOAOOAAAAAOOOOO-OAAAAOOAOO-OAAAOOAAAAOOOAOAAAAOOOOAAOO--OAAAAAAOOOAAAOAOAAOOOOAAAOOOAAAOOOOOOAAAOOOOOOAAAAOOOOOOOOAOOAAAOOOOAAAOOOAAAOOOAAAAOOAOAAAAAAOOOOOOOOOOOOOOAAAAAOOOOAAAAOOOAAOAOOOAAOOAAAAOOOOOOOOOAAAAAOO---OAAAAAAAAOAAOAAO-OOAAOOAAAOOOOOOOOOAAAOOOAAAOAAAAAAAOOOOOOAAAOAAAAOOOOAOO-OAAAAAAAO---AAAAAAAAOOOAOAAOOAAOOAAOOOAAOOOOOOAAAAAOAAOOOAAOAAAAAAOOOAOOAOOOOOOOOAAAOOAAOOOOAAAAAOAOOO-OAAAAOOOOAOOAAAOOAAAOAAAOOO-OAAAOOAOOOOOOAAOOAAOOAAAAAOOOOAAO-OOOAAAAOOOOOOAO---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------AAAAAO-OO--AAAOAOAA----OAAAOOO-OOOAAAOOO-----OAAAAOOOOO-OAAAAAAAOOO--AAAAOOOOO--AAAAAOOOO--OAAAAAAOO--OAAAAOOAOO--AAAAOOOOO-OAAAAOOOOOOOAAAOOOOOOOOAAAOOOOOAAOOOOOOAAAAAOAAAOO--OAOAAAAAAOOOOOOOAOOOOAAAOOAAOOOOOOOOOAAAAOOOOOOAOAAOAAOOAAOOAAOOOOOOOAAAAOAOOOOOOAAAAAAAO--OAAAOOAAOOOOAAAAAOOOOOOAAOOOOAAAOAAAOOAAAOOOAAAOOOOAAAAAAAAAAO-OOOAAOAOAOOOAAOAAAAAOOOOOAAAAAO--OOOOAAAAOOOOOAAAO-OAAAOOAAAOOOOOOOOAAAAAAOOOOOOAO'
   };
   api.tiene = id => JUEGA.includes(id); // canciones que ya se juegan con la Zetta 3D
-  let D = null, pide = null, IMGS = null, gl2 = null, lienzo = null;
+  let TODO = new WeakMap(), D = null, pide = null, IMGS = null, gl2 = null, lienzo = null;
   const foto = n => new Promise((y, x) => { const i = new Image(); i.onload = () => i.decode().then(() => y(i), () => y(i)); i.onerror = x; i.src = `z3/${n}.webp` });
   api.carga = () => pide ??= (async () => {
-    const [b, z, c, re] = await Promise.all([fetch('z3/zetta.bin').then(r => { if (!r.ok) throw Error('bin'); return r.arrayBuffer() }), foto('zetta'), foto('caras'), foto('relieve')]);
+    const baja = u => fetch(u).then(r => { if (!r.ok) throw Error(u); return r.arrayBuffer() }), gr = api.modo === 1 && !modesto() ? Promise.all([baja('z3/malla.bin'), foto('zetta_g'), foto('relieve_g')]).catch(() => null) : null, [mb, zg, rg] = await gr || [], [b, z, c, re] = await Promise.all([fetch('z3/zetta.bin').then(r => { if (!r.ok) throw Error('bin'); return r.arrayBuffer() }), zg || foto('zetta'), foto('caras'), rg || foto('relieve')]);
     const n = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), T = { '<i2': Int16Array, '<u2': Uint16Array, '|i1': Int8Array, '|u1': Uint8Array, '<f4': Float32Array }, d = {};
-    for (const [k, t, o, s] of h.cab) d[k] = new T[t](b, 4 + n + o, s); IMGS = [z, c, re]; D = { h, d }; inicia(); return api.ok = true;
+    for (const [k, t, o, s] of h.cab) d[k] = new T[t](b, 4 + n + o, s); if (mb) { const n2 = new DataView(mb).getUint32(0, true), h2 = JSON.parse(new TextDecoder().decode(new Uint8Array(mb, 4, n2))); for (const [k, t, o, s] of h2.cab) d[k] = new T[t](mb, 4 + n2 + o, s); h.ni = h2.ni; h.esc = h2.esc } api.detalle = !!mb; IMGS = [z, c, re]; D = { h, d }; TODO = new WeakMap(); inicia(); return api.ok = true;
   })().catch(e => { console.warn('Zetta 3D:', e); pide = null; return api.ok = false });
 
   /* ---- Matemáticas: cada hueso es [9 de giro por filas, 3 de lugar] ---- */
@@ -126,17 +128,17 @@ precision mediump float;void main(){}`;
 precision highp float;precision highp sampler2DShadow;in vec2 v,ao;in vec3 N,c,Q,so;layout(location=0)out vec4 o;layout(location=1)out vec4 g;uniform sampler2D T,C,R;uniform sampler2DShadow M;uniform float cel,borde,sol,ve;uniform vec3 fr,tono,nc;uniform vec4 ne;
 void main(){vec3 t=texture(T,v).rgb,m=texture(R,v).xyz*2.-1.,dx=dFdx(Q),dy=dFdy(Q);vec2 a=dFdx(v),b=dFdy(v);a.y=-a.y;b.y=-b.y;float ca=0.;
  if(c.z>.97&&c.x>0.&&c.x<1.&&c.y>0.&&c.y<1.){vec4 e=texture(C,vec2((mod(cel,4.)+c.x)*.25,(floor(cel/4.)+c.y)/3.));t=t*(1.-e.a)+e.rgb;vec2 q=smoothstep(vec2(0),vec2(.12),c.xy)*smoothstep(vec2(1),vec2(.88),c.xy);ca=q.x*q.y;}
- vec3 n0=normalize(N);if(borde>.5){o=vec4(t*.28+vec3(.18,.115,.26)*(1.-sol*.55),1)*ve;g=vec4(n0.xy*.5+.5,.3,0)*ve;return;}
+ vec3 n0=normalize(N);if(borde>.5){if(c.z>.4&&c.x>.05&&c.x<.95&&c.y>.05&&c.y<.95)discard;o=vec4(t*.28+vec3(.18,.115,.26)*(1.-sol*.55),1)*ve;g=vec4(n0.xy*.5+.5,.3,0)*ve;return;}
  if(n0.z<-.12)n0=-n0;vec3 p2=cross(dy,n0),p1=cross(n0,dx),X=p2*a.x+p1*b.x,Y=p2*a.y+p1*b.y;float q=1./sqrt(max(max(dot(X,X),dot(Y,Y)),1e-20)),fu=(1.-ca)*.85;vec3 n=normalize((X*m.x+Y*m.y)*q*fu+n0*max(m.z,.25));n=normalize(mix(n,fr,ca*.6));
  float s=0.;for(int i=0;i<4;i++)s+=texture(M,so+vec3(vec2(i&1,i>>1)*2.-1.,0.)*vec3(.0011,.0011,0.));s*=.25;s=mix(s,1.,ca*.35);
  float l=dot(n,${v3(KEY)}),li=smoothstep(.0,.26,l)*s,A=mix(smoothstep(.02,.62,ao.x),1.,ca);
  float oro=smoothstep(.27,.4,t.r-t.b)*smoothstep(.3,.5,t.r),tela=smoothstep(.1,.25,t.g-t.r),pe=ao.y,h=max(dot(n,normalize(${v3(KEY)}+vec3(0,0,1))),0.),y=mix(n0.y,n.y,.45);
  float br=pe*(exp(-pow((y-.42)/.1,2.))+.4*exp(-pow((y-.12)/.06,2.)))*smoothstep(.15,.7,n.z)*.85;br=max(br,oro*(pow(h,14.)*1.2+.12));br=max(br,tela*pow(h,22.)*.6);br=max(br,(1.-pe)*(1.-ca)*(1.-tela)*pow(h,46.)*.4);br*=(.25+.75*li)*A;
  if(sol>.5){o=vec4(t,1)*ve;g=vec4(n.xy*.5+.5,li*(.55+.45*A)*.62+A*.38,min(br,1.))*ve;return;}
- float pi=smoothstep(.1,.2,t.r-t.b)*(1.-oro);vec3 z=pow(t,vec3(1.28))*mix(vec3(.62,.58,.90),vec3(.86,.64,.74),pi);z=mix(z,t*1.05,li);z*=mix(mix(vec3(.52,.46,.74),vec3(.8,.56,.66),pi),vec3(1),A);
- float f=smoothstep(.5,.95,1.-max(n.z,0.));z+=tono*.8*f*clamp(n.y*.6+.55,0.,1.)*(.35+.65*A);z+=br*vec3(1.,.97,.93)*.42;
- {vec3 d=ne.xyz-Q;float r=dot(d,d);z+=(t*.8+.12)*nc*ne.w*max(dot(n,normalize(d))*.8+.2,0.)*1.05/(1.+r*7.);}
- z=min(z,1.);o=vec4(z,1)*ve;g=vec4(0);}`;
+ float pi=smoothstep(.1,.2,t.r-t.b)*(1.-oro);vec3 z=pow(t,vec3(1.28))*mix(vec3(.62,.58,.90),vec3(.86,.64,.74),pi);z=mix(z,t*1.01,li);z*=mix(mix(vec3(.52,.46,.74),vec3(.8,.56,.66),pi),vec3(1),A);
+ float f=smoothstep(.5,.95,1.-max(n.z,0.));z+=tono*.5*f*clamp(n.y*.6+.55,0.,1.)*(.35+.65*A);z+=br*vec3(1.,.97,.93)*.26;
+ {vec3 d=ne.xyz-Q;float r=dot(d,d);z+=(t*.75+.06)*nc*ne.w*max(dot(n,normalize(d))*.8+.2,0.)*.72/(1.+r*7.);}
+ {float m=max(z.r,max(z.g,z.b));if(m>.86)z*=(.86+.14*(1.-exp((.86-m)*4.)))/m;}z=min(z,1.);o=vec4(z,1)*ve;g=vec4(0);}`;
   const SM = 1024, CAJA = { x: 1.2, y0: -.045, y1: 2.5 };
   function monta(g) { // recursos de un contexto WebGL2
     const { h, d } = D, hace = (vs, fs) => { const p = g.createProgram(); for (const [t, s] of [[g.VERTEX_SHADER, vs], [g.FRAGMENT_SHADER, fs]]) { const x = g.createShader(t); g.shaderSource(x, s); g.compileShader(x); if (!g.getShaderParameter(x, g.COMPILE_STATUS) && !g.isContextLost()) throw Error(g.getShaderInfoLog(x)); g.attachShader(p, x) } g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) throw Error(g.getProgramInfoLog(p));
@@ -158,7 +160,7 @@ void main(){vec3 t=texture(T,v).rgb,m=texture(R,v).xyz*2.-1.,dx=dFdx(Q),dy=dFdy(
     o.f = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, o.f); for (const [k, f, a] of [['c', g.RGBA8, g.COLOR_ATTACHMENT0], ['d', g.RGBA8, g.COLOR_ATTACHMENT1], ['z', g.DEPTH_COMPONENT24, g.DEPTH_ATTACHMENT]]) { o[k] = g.createRenderbuffer(); g.bindRenderbuffer(g.RENDERBUFFER, o[k]); g.renderbufferStorageMultisample(g.RENDERBUFFER, o.muestras, f, w, h); g.framebufferRenderbuffer(g.FRAMEBUFFER, a, g.RENDERBUFFER, o[k]) }
     g.drawBuffers([g.COLOR_ATTACHMENT0, g.COLOR_ATTACHMENT1]); if (g.checkFramebufferStatus(g.FRAMEBUFFER) !== g.FRAMEBUFFER_COMPLETE && !g.isContextLost()) throw Error('fbo');
   }
-  const TODO = new WeakMap(); api.olvida = g => TODO.delete(g);
+  api.olvida = g => TODO.delete(g);
   api.dibuja = (g, alto, sol = 0) => { // deja a Zetta en una textura con transparencia
     let o = TODO.get(g); if (!o) TODO.set(g, o = monta(g)); const h = Math.max(160, Math.min(1100, Math.round(alto / 16) * 16)), w = Math.round(h * 2 * CAJA.x / (CAJA.y1 - CAJA.y0) / 4) * 4; g.activeTexture(g.TEXTURE0); tamano(g, o, w, h);
     g.disable(g.BLEND); g.enable(g.DEPTH_TEST); g.depthMask(true); g.depthFunc(g.LEQUAL); g.bindVertexArray(o.va); const tri = g.TRIANGLES, n = D.h.ni, S = g.UNSIGNED_SHORT;
@@ -168,7 +170,7 @@ void main(){vec3 t=texture(T,v).rgb,m=texture(R,v).xyz*2.-1.,dx=dFdx(Q),dy=dFdy(
     // 2. Zetta
     g.bindFramebuffer(g.FRAMEBUFFER, o.f); g.viewport(0, 0, w, h); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); g.useProgram(o.p); const u = o.u; [o.H, o.T, o.C, o.R, o.sm].forEach((t, i) => { g.activeTexture(g.TEXTURE0 + i); g.bindTexture(g.TEXTURE_2D, t) }); ['H', 'T', 'C', 'R', 'M'].forEach((k, i) => g.uniform1i(u[k], i));
     g.uniform4f(u.caja, -CAJA.x, CAJA.y0, 1 / (2 * CAJA.x), 1 / (CAJA.y1 - CAJA.y0)); g.uniform1f(u.lado, est.lado); g.uniform1f(u.sol, sol); g.uniform1f(u.ve, est.ve ?? 1); g.uniform1f(u.cel, CARA[est.cara] || 0); const hc = G[D.h.cabeza], b = brillo(); g.uniform3f(u.fr, hc[2], hc[5], hc[8]); g.uniform3fv(u.tono, TONO[est.song] || TONO.menu); g.uniform3fv(u.nc, b ? b.c : [0, 0, 0]); g.uniform4f(u.ne, ...(b ? b.p : [0, 0, 0]), b ? b.w : 0);
-    g.uniform3f(u.k, D.h.esc, 0, 0); g.uniform1f(u.borde, 0); g.drawElements(tri, n, S, 0); const e = Math.max(1, h / 420) * 2; g.uniform3f(u.k, D.h.esc, e / w, e / h); g.uniform1f(u.borde, 1); g.enable(g.CULL_FACE); g.cullFace(g.FRONT); g.frontFace(g.CW); g.drawElements(tri, n, S, 0); g.frontFace(g.CCW); g.cullFace(g.BACK); g.disable(g.CULL_FACE); g.disable(g.DEPTH_TEST); g.bindVertexArray(null);
+    g.uniform3f(u.k, D.h.esc, 0, 0); g.uniform1f(u.borde, 0); g.drawElements(tri, n, S, 0); const e = Math.max(1, h / 520) * (api.detalle ? 1.5 : 1.9); g.uniform3f(u.k, D.h.esc, e / w, e / h); g.uniform1f(u.borde, 1); g.enable(g.CULL_FACE); g.cullFace(g.FRONT); g.frontFace(g.CW); g.drawElements(tri, n, S, 0); g.frontFace(g.CCW); g.cullFace(g.BACK); g.disable(g.CULL_FACE); g.disable(g.DEPTH_TEST); g.bindVertexArray(null);
     for (let i = 4; i > 0; i--) { g.activeTexture(g.TEXTURE0 + i); g.bindTexture(g.TEXTURE_2D, null) } g.activeTexture(g.TEXTURE0);
     g.bindFramebuffer(g.READ_FRAMEBUFFER, o.f); for (const [a, r] of sol ? [[g.COLOR_ATTACHMENT0, o.r], [g.COLOR_ATTACHMENT1, o.rn]] : [[g.COLOR_ATTACHMENT0, o.r]]) { g.readBuffer(a); g.bindFramebuffer(g.DRAW_FRAMEBUFFER, r); g.blitFramebuffer(0, 0, w, h, 0, 0, w, h, g.COLOR_BUFFER_BIT, g.NEAREST) } g.readBuffer(g.COLOR_ATTACHMENT0); g.bindFramebuffer(g.FRAMEBUFFER, null); g.bindTexture(g.TEXTURE_2D, o.t); g.generateMipmap(g.TEXTURE_2D); return o;
   };
@@ -196,6 +198,6 @@ void main(){vec3 t=texture(T,v).rgb,m=texture(R,v).xyz*2.-1.,dx=dFdx(Q),dy=dFdy(
     return N;
   };
   api.nueva = menu => { est.ent = menu ? '' : api.fija || sortea(); est.act = est.ant = null; est.fade = 1; est.voltea = 0; est.t = 0; est.ll = 0; if (D) inicia() };
-  api.cambia = () => { api.on = !api.on; try { localStorage.setItem('sf-ritmo-z3', api.on ? 1 : 0) } catch { } }; api.est = est;
+  api.cambia = () => { api.modo = (api.modo + 1) % 3; api.on = api.modo > 0; api.ok = false; pide = null; try { localStorage.setItem('sf-ritmo-z3', api.modo) } catch { } }; api.est = est;
   return api;
 })();

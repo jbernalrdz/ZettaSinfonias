@@ -203,7 +203,7 @@ setInterval(() => pv?.t0 && mark(), 100);
 
 /* ---- Ajustes ---- */
 function opts() {
-  $('oW').parentNode.hidden = !VIBRA; $('oW').setAttribute('aria-pressed', !!mem.vib); $('oW').textContent = VIB[mem.vib] || VIB[1]; $('oK').setAttribute('aria-pressed', !!mem.keys); $('oK').textContent = HIT[mem.keys]; $('oP').setAttribute('aria-pressed', !!mem.fps); $('oP').textContent = mem.fps ? 'Sí' : 'No'; $('fps').hidden = !mem.fps; $('oG').textContent = LUZ.info().modo; $('oZ').textContent = Z3.on ? 'En 3D' : 'Dibujada'; $('oV').value = mem.vol; $('oF').value = mem.fx; $('oS').value = mem.speed; $('oD').value = mem.off;
+  $('oW').parentNode.hidden = !VIBRA; $('oW').setAttribute('aria-pressed', !!mem.vib); $('oW').textContent = VIB[mem.vib] || VIB[1]; $('oK').setAttribute('aria-pressed', !!mem.keys); $('oK').textContent = HIT[mem.keys]; $('oP').setAttribute('aria-pressed', !!mem.fps); $('oP').textContent = mem.fps ? 'Sí' : 'No'; $('fps').hidden = !mem.fps; $('oG').textContent = LUZ.info().modo; $('oZ').textContent = ['Dibujada', 'En 3D', '3D ligera'][Z3.modo]; $('oV').value = mem.vol; $('oF').value = mem.fx; $('oS').value = mem.speed; $('oD').value = mem.off;
   $('oVt').textContent = mem.vol + '%'; $('oFt').textContent = mem.fx + '%'; $('oSt').textContent = '×' + mem.speed.toFixed(1); $('oDt').textContent = mem.off + ' ms';
 }
 for (const [i, k] of [['oV', 'vol'], ['oF', 'fx'], ['oS', 'speed'], ['oD', 'off']]) $(i).oninput = e => { mem[k] = +e.target.value; save(); opts(); vols(); };

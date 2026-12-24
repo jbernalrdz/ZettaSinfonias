@@ -21,7 +21,7 @@ const DIFS = [
 const LV = [{ name: 'Ensayo' }, ...SONGS.filter(s => !s.oculta).flatMap(s => DIFS.map((d, i) => ({ ...s, ...d, i, song: s.id, map: s.id + '-' + d.dk })))];
 const PTS = [100, 70, 40], ACC = [1, .7, .4], FEVER = 32; // la Sinfonía dura 32 corcheas (4 compases)
 class Score {
-  constructor(lv) { this.lv = LV[lv]; this.sc = 0; this.combo = 0; this.max = 0; this.life = 100; this.q = [0, 0, 0, 0]; this.sum = 0; this.n = 0; this.fev = 0; this.until = -1e9 }
+  constructor(lv) { this.lv = LV[lv]; this.sc = 0; this.combo = 0; this.max = 0; this.life = 100; this.q = [0, 0, 0, 0]; this.sum = 0; this.n = 0; this.fev = 0; this.until = -1e9; this.min = 100 } // min: la energía más baja
   get mult() { const c = this.combo; return 1 + (c >= 10) + (c >= 30) + (c >= 60) }
   hot(s) { return s < this.until }
   add(p, s) { this.sc += p * this.mult * (this.hot(s) ? 2 : 1) }
@@ -35,8 +35,9 @@ class Score {
     this.fev = 0; this.until = s + FEVER; return true;
   }
   tail(s) { this.add(50, s); this.life = Math.min(100, this.life + 1) }
-  drop() { this.combo = 0; this.life = Math.max(0, this.life - this.lv.hurt / 2) }
-  miss() { this.combo = 0; this.q[3]++; this.n++; this.life = Math.max(0, this.life - this.lv.hurt) }
+  drop() { this.combo = 0; this.life = Math.max(0, this.life - this.lv.hurt / 2); this.min = Math.min(this.min, this.life) }
+  miss() { this.combo = 0; this.q[3]++; this.n++; this.life = Math.max(0, this.life - this.lv.hurt); this.min = Math.min(this.min, this.life) }
+  get lleno() { return this.n > 0 && !this.q[3] && this.max === this.n } // combo completo: ningún fallo ni nota larga soltada
   get acc() { return this.n ? this.sum / this.n : 0 }
   get rank() { const a = this.acc; return a >= .95 ? 'S' : a >= .88 ? 'A' : a >= .75 ? 'B' : 'C' }
 }
